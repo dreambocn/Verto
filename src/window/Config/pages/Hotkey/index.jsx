@@ -10,7 +10,7 @@ import React from 'react';
 import { useConfig } from '../../../../hooks/useConfig';
 import { useToastStyle } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
-import { invoke } from '@tauri-apps/api';
+import { registerShortcutByFrontend } from '../../../../utils/tauri-commands';
 
 const keyMap = {
     Backquote: '`',
@@ -98,10 +98,7 @@ export default function Hotkey() {
             if (res) {
                 toast.error(t('config.hotkey.is_register'), { style: toastStyle });
             } else {
-                invoke('register_shortcut_by_frontend', {
-                    name: name,
-                    shortcut: key,
-                }).then(
+                registerShortcutByFrontend(name, key).then(
                     () => {
                         toast.success(t('config.hotkey.success'), { style: toastStyle });
                     },

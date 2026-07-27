@@ -1,5 +1,5 @@
 import { save, open } from '@tauri-apps/api/dialog';
-import { invoke } from '@tauri-apps/api';
+import { local } from '../../../../../utils/tauri-commands';
 
 export async function backup() {
     const selected = await save({
@@ -11,10 +11,7 @@ export async function backup() {
         ],
     });
     if (selected !== null) {
-        return await invoke('local', {
-            operate: 'put',
-            path: selected,
-        });
+        return await local('put', selected);
     } else {
         throw 'Invalid File';
     }
@@ -33,10 +30,7 @@ export async function get() {
     });
 
     if (selected !== null && selected.endsWith('zip')) {
-        return await invoke('local', {
-            operate: 'get',
-            path: selected,
-        });
+        return await local('get', selected);
     } else {
         throw 'Invalid File';
     }

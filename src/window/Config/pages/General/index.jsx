@@ -13,8 +13,9 @@ import { Switch } from '@heroui/react';
 import 'flag-icons/css/flag-icons.min.css';
 import { Input } from '@heroui/react';
 import { Card } from '@heroui/react';
-import { invoke } from '@tauri-apps/api';
 import { useTheme } from 'next-themes';
+
+import { fontList, updateTray } from '../../../../utils/tauri-commands';
 
 import { useConfig } from '../../../../hooks/useConfig';
 import { LanguageFlag } from '../../../../utils/language';
@@ -72,7 +73,7 @@ export default function General() {
         isEnabled().then((v) => {
             setAutoStart(v);
         });
-        invoke('font_list').then((v) => {
+        fontList().then((v) => {
             setFontList(v);
         });
     }, []);
@@ -167,7 +168,7 @@ export default function General() {
                                     onAction={(key) => {
                                         setAppLanguage(key);
                                         i18n.changeLanguage(key);
-                                        invoke('update_tray', { language: key, copyMode: '' });
+                                        updateTray(key, '');
                                     }}
                                 >
                                     <DropdownItem

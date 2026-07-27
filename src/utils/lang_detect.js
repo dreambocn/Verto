@@ -1,5 +1,5 @@
 import { fetch, Body } from '@tauri-apps/api/http';
-import { invoke } from '@tauri-apps/api';
+import { langDetect } from './tauri-commands';
 import { store } from './store';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -307,7 +307,7 @@ async function bing_detect(text) {
 }
 
 async function local_detect(text) {
-    return await invoke('lang_detect', { text: text });
+    return await langDetect(text);
 }
 
 export default async function detect(text) {

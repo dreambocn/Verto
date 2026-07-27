@@ -1,6 +1,6 @@
 import detect from '../../../utils/lang_detect';
 import { osType } from '../../../utils/env';
-import { invoke } from '@tauri-apps/api';
+import { systemOcr } from '../../../utils/tauri-commands';
 import { Language } from './info';
 
 export async function recognize(_, lang) {
@@ -82,7 +82,7 @@ export async function recognize(_, lang) {
     let result = '';
     switch (osType) {
         case 'Linux':
-            result = await invoke('system_ocr', { lang: linuxLangMap[lang] });
+            result = await systemOcr(linuxLangMap[lang]);
             if (lang === Language.auto && (await detect(result)) === Language.zh_cn) {
                 result = result.replaceAll(' ', '');
             } else {
@@ -92,10 +92,10 @@ export async function recognize(_, lang) {
             }
             return result.trim();
         case 'Darwin':
-            result = await invoke('system_ocr', { lang: macOSLangMap[lang] });
+            result = await systemOcr(macOSLangMap[lang]);
             return result.trim();
         case 'Windows_NT':
-            result = await invoke('system_ocr', { lang: windowsLangMap[lang] });
+            result = await systemOcr(windowsLangMap[lang]);
             if (lang === Language.auto && (await detect(result)) === Language.zh_cn) {
                 result = result.replaceAll(' ', '');
             } else {

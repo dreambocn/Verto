@@ -5,7 +5,7 @@ import { warn } from 'tauri-plugin-log-api';
 import React, { useEffect } from 'react';
 import { useTheme } from 'next-themes';
 
-import { invoke } from '@tauri-apps/api/tauri';
+import { openDevtools } from './utils/tauri-commands';
 import Screenshot from './window/Screenshot';
 import Translate from './window/Translate';
 import Recognize from './window/Recognize';
@@ -46,7 +46,7 @@ export default function App() {
                     e.preventDefault();
                 }
                 if (e.key === 'F12') {
-                    await invoke('open_devtools');
+                    await openDevtools();
                 }
                 if (e.key.startsWith('F') && e.key.length > 1) {
                     e.preventDefault();

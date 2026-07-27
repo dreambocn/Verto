@@ -5,8 +5,9 @@ import toast, { Toaster } from 'react-hot-toast';
 import { MdDeleteOutline } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/api/dialog';
-import { invoke } from '@tauri-apps/api';
 import React, { useState } from 'react';
+
+import { installPlugin } from '../../../../../utils/tauri-commands';
 
 import { createServiceInstanceKey } from '../../../../../utils/service_instance';
 import { useToastStyle } from '../../../../../hooks';
@@ -110,9 +111,7 @@ export default function SelectPluginModal(props) {
                                             ],
                                         });
                                         if (selected !== null) {
-                                            invoke('install_plugin', {
-                                                pathList: selected,
-                                            }).then(
+                                            installPlugin(selected).then(
                                                 (count) => {
                                                     setInstalling(false);
                                                     toast.success('Installed ' + count + ' plugins', {

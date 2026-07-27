@@ -4,9 +4,9 @@ import React, { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { MdContentCopy } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api';
 import { atom, useAtom } from 'jotai';
 
+import { getBase64, copyImg } from '../../../utils/tauri-commands';
 import { useConfig } from '../../../hooks';
 
 export const base64Atom = atom('');
@@ -18,7 +18,7 @@ export default function ImageArea() {
     const imgRef = useRef();
     const { t } = useTranslation();
     const load_img = () => {
-        invoke('get_base64').then((v) => {
+        getBase64().then((v) => {
             setBase64(v);
             if (hideWindow) {
                 appWindow.hide();
@@ -66,10 +66,7 @@ export default function ImageArea() {
                         size='sm'
                         variant='light'
                         onPress={async () => {
-                            await invoke('copy_img', {
-                                width: imgRef.current.naturalWidth,
-                                height: imgRef.current.naturalHeight,
-                            });
+                            await copyImg(imgRef.current.naturalWidth, imgRef.current.naturalHeight);
                         }}
                     >
                         <MdContentCopy className='text-[16px]' />

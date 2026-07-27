@@ -11,8 +11,8 @@ import { MdSmartButton } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
 import { HiTranslate } from 'react-icons/hi';
 import { LuDelete } from 'react-icons/lu';
-import { invoke } from '@tauri-apps/api';
 import { atom, useAtom } from 'jotai';
+import { getBase64, getText } from '../../../../utils/tauri-commands';
 import { getServiceName, getServiceSouceType, ServiceSourceType } from '../../../../utils/service_instance';
 import { useConfig, useSyncAtom, useVoice, useToastStyle } from '../../../../hooks';
 import { invoke_plugin } from '../../../../utils/invoke_plugin';
@@ -66,7 +66,7 @@ export default function SourceArea(props) {
             setSourceText('', true);
         } else if (text === '[IMAGE_TRANSLATE]') {
             setWindowType('[IMAGE_TRANSLATE]');
-            const base64 = await invoke('get_base64');
+            const base64 = await getBase64();
             const serviceInstanceKey = recognizeServiceList[0];
             if (getServiceSouceType(serviceInstanceKey) === ServiceSourceType.PLUGIN) {
                 if (recognizeLanguage in pluginList['recognize'][getServiceName(serviceInstanceKey)].language) {
@@ -243,7 +243,7 @@ export default function SourceArea(props) {
             recognizeServiceList !== null &&
             hideWindow !== null
         ) {
-            invoke('get_text').then((v) => {
+            getText().then((v) => {
                 handleNewText(v);
             });
         }

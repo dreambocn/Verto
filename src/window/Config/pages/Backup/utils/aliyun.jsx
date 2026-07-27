@@ -1,18 +1,15 @@
-import { invoke } from '@tauri-apps/api';
+import { local, aliyun } from '../../../../../utils/tauri-commands';
 import { Body, fetch } from '@tauri-apps/api/http';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 
 export async function backup(token, name) {
     const appConfigDirPath = await appConfigDir();
     const filePath = await join(appConfigDirPath, name);
-    await invoke('local', {
-        operate: 'put',
-        path: filePath,
-    });
+    await local('put', filePath);
     const drive_id = await driveId(token);
     const dir_id = await createDir(token, drive_id);
     const { file_id, upload_id, upload_url } = await createFile(token, drive_id, dir_id, name);
-    await invoke('aliyun', { operate: 'put', path: filePath, url: upload_url });
+    await aliyun('put', filePath, upload_url);
     await fetch('https://openapi.alipan.com/adrive/v1.0/openFile/complete', {
         method: 'POST',
         headers: {
@@ -64,7 +61,7 @@ export async function get(token, name) {
     const drive_id = await driveId(token);
     const file_id = await getFileByPath(token, drive_id, name);
     const url = await getDownloadUrl(token, drive_id, file_id);
-    await invoke('aliyun', { operate: 'get', path: '', url });
+    await aliyun('get', '', url);
 }
 
 export async function remove(token, name) {

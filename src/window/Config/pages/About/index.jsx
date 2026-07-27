@@ -5,8 +5,9 @@ import { open } from '@tauri-apps/api/shell';
 import { BsTencentQq } from 'react-icons/bs';
 import { BsTelegram } from 'react-icons/bs';
 import { BsGithub } from 'react-icons/bs';
-import { invoke } from '@tauri-apps/api';
 import React from 'react';
+
+import { updaterWindow } from '../../../../utils/tauri-commands';
 
 import { appVersion } from '../../../../utils/env';
 
@@ -164,7 +165,7 @@ export default function About() {
                         className='my-[5px]'
                         size='sm'
                         onPress={() => {
-                            invoke('updater_window');
+                            updaterWindow();
                         }}
                     >
                         {t('config.about.check_update')}

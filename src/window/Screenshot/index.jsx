@@ -5,7 +5,7 @@ import { convertFileSrc } from '@tauri-apps/api/tauri';
 import { appWindow } from '@tauri-apps/api/window';
 import { emit } from '@tauri-apps/api/event';
 import { warn } from 'tauri-plugin-log-api';
-import { invoke } from '@tauri-apps/api';
+import { screenshot, cutImage } from '../../utils/tauri-commands';
 
 export default function Screenshot() {
     const [imgurl, setImgurl] = useState('');
@@ -21,7 +21,7 @@ export default function Screenshot() {
     useEffect(() => {
         currentMonitor().then((monitor) => {
             const position = monitor.position;
-            invoke('screenshot', { x: position.x, y: position.y }).then(() => {
+            screenshot(position.x, position.y).then(() => {
                 appCacheDir().then((appCacheDirPath) => {
                     join(appCacheDirPath, 'pot_screenshot.png').then((filePath) => {
                         setImgurl(convertFileSrc(filePath));
@@ -89,7 +89,7 @@ export default function Screenshot() {
                         warn('Screenshot area is too small');
                         await appWindow.close();
                     } else {
-                        await invoke('cut_image', { left, top, width, height });
+                        await cutImage(left, top, width, height);
                         await emit('success');
                         await appWindow.close();
                     }
