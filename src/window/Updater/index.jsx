@@ -1,25 +1,23 @@
 import { Code, Card, CardBody, Button, Progress, Skeleton } from '@heroui/react';
-import { checkUpdate, installUpdate } from '@tauri-apps/plugin-updater';
+import { check } from '@tauri-apps/plugin-updater';
 import React, { useEffect, useState } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { relaunch } from '@tauri-apps/plugin-process';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { listen } from '@tauri-apps/api/event';
 import ReactMarkdown from 'react-markdown';
 
 import { useConfig, useToastStyle } from '../../hooks';
 import { osType } from '../../utils/env';
 const appWindow = getCurrentWebviewWindow()
 
-let unlisten = 0;
-let eventId = 0;
-
 export default function Updater() {
     const [transparent] = useConfig('transparent', true);
     const [downloaded, setDownloaded] = useState(0);
     const [total, setTotal] = useState(0);
     const [body, setBody] = useState('');
+    // v2 updater：check() 返回的 Update 对象，用于后续 downloadAndInstall
+    const [update, setUpdate] = useState(null);
     const { t } = useTranslation();
     const toastStyle = useToastStyle();
 
@@ -27,10 +25,11 @@ export default function Updater() {
         if (appWindow.label === 'updater') {
             appWindow.show();
         }
-        checkUpdate().then(
-            (update) => {
-                if (update.shouldUpdate) {
-                    setBody(update.manifest.body);
+        check().then(
+            (result) => {
+                if (result !== null && result.available) {
+                    setBody(result.body ?? '');
+                    setUpdate(result);
                 } else {
                     setBody(t('updater.latest'));
                 }
@@ -40,19 +39,6 @@ export default function Updater() {
                 toast.error(e.toString(), { style: toastStyle });
             }
         );
-        if (unlisten === 0) {
-            unlisten = listen('tauri://update-download-progress', (e) => {
-                if (eventId === 0) {
-                    eventId = e.id;
-                }
-                if (e.id === eventId) {
-                    setTotal(e.payload.contentLength);
-                    setDownloaded((a) => {
-                        return a + e.payload.chunkLength;
-                    });
-                }
-            });
-        }
     }, []);
 
     return (
@@ -157,15 +143,32 @@ export default function Updater() {
                     isDisabled={downloaded !== 0}
                     color='primary'
                     onPress={() => {
-                        installUpdate().then(
-                            () => {
-                                toast.success(t('updater.installed'), { style: toastStyle, duration: 10000 });
-                                relaunch();
-                            },
-                            (e) => {
-                                toast.error(e.toString(), { style: toastStyle });
-                            }
-                        );
+                        if (update === null) {
+                            return;
+                        }
+                        update
+                            .downloadAndInstall((event) => {
+                                // v2 进度回调：Started 提供总长，Progress 提供每块长度
+                                switch (event.event) {
+                                    case 'Started':
+                                        setTotal(event.data.contentLength ?? 0);
+                                        break;
+                                    case 'Progress':
+                                        setDownloaded((a) => a + event.data.chunkLength);
+                                        break;
+                                    default:
+                                        break;
+                                }
+                            })
+                            .then(
+                                () => {
+                                    toast.success(t('updater.installed'), { style: toastStyle, duration: 10000 });
+                                    relaunch();
+                                },
+                                (e) => {
+                                    toast.error(e.toString(), { style: toastStyle });
+                                }
+                            );
                     }}
                 >
                     {downloaded !== 0

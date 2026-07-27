@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/plugin-http';
+import { fetch } from '../../../utils/tauri-http';
 
 export async function tts(text, lang, options = {}) {
     const { config } = options;

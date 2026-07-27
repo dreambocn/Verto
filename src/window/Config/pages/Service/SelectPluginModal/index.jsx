@@ -1,5 +1,5 @@
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button } from '@heroui/react';
-import { removeDir, BaseDirectory } from '@tauri-apps/plugin-fs';
+import { remove as removeDir, BaseDirectory } from '@tauri-apps/plugin-fs';
 import { open as openInBrowser } from '@tauri-apps/plugin-shell';
 import toast, { Toaster } from 'react-hot-toast';
 import { MdDeleteOutline } from 'react-icons/md';
@@ -71,7 +71,7 @@ export default function SelectPluginModal(props) {
                                             variant='flat'
                                             onPress={() => {
                                                 removeDir(`plugins/${pluginType}/${x}`, {
-                                                    dir: BaseDirectory.AppConfig,
+                                                    baseDir: BaseDirectory.AppConfig,
                                                     recursive: true,
                                                 }).then(
                                                     (v) => {

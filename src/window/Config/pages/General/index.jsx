@@ -7,7 +7,7 @@ import { DropdownItem } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
 import { CardBody } from '@heroui/react';
 import { Dropdown } from '@heroui/react';
-import { info } from 'tauri-plugin-log-api';
+import { info } from '@tauri-apps/plugin-log';
 import { Button } from '@heroui/react';
 import { Switch } from '@heroui/react';
 import 'flag-icons/css/flag-icons.min.css';

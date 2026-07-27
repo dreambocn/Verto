@@ -1,11 +1,11 @@
 import { appCacheDir, appConfigDir, join } from "@tauri-apps/api/path";
-import { readBinaryFile, readTextFile } from "@tauri-apps/plugin-fs";
+import { readFile as readBinaryFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { runBinary } from "./tauri-commands";
 import Database from "@tauri-apps/plugin-sql";
-import {  } from "@tauri-apps/api";
 import CryptoJS from "crypto-js";
 import { osType } from "./env";
-import * as http from "@tauri-apps/plugin-http"
+// 注入 v1 兼容 http 层（保持外部插件既有的 fetch/Body API）
+import * as http from "./tauri-http"
 
 export async function invoke_plugin(pluginType, pluginName) {
     let configDir = await appConfigDir();

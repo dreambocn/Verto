@@ -1,4 +1,4 @@
-import { fetch, Body } from '@tauri-apps/plugin-http';
+import { fetch, Body } from '../../../utils/tauri-http';
 
 export async function recognize(base64, language, options = {}) {
     const { config } = options;

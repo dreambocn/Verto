@@ -1,4 +1,4 @@
-import { fetch } from '@tauri-apps/plugin-http';
+import { fetch } from '../../../utils/tauri-http';
 
 export async function translate(text, from, to) {
     const token_url = 'https://edge.microsoft.com/translate/auth';

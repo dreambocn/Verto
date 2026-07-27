@@ -1,5 +1,5 @@
 import hmacSHA256 from 'crypto-js/hmac-sha256';
-import { fetch } from '@tauri-apps/plugin-http';
+import { fetch } from '../../../utils/tauri-http';
 import hashSHA256 from 'crypto-js/sha256';
 import hex from 'crypto-js/enc-hex';
 import { nanoid } from 'nanoid';

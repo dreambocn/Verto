@@ -7,7 +7,7 @@ import { DropdownItem } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
 import { CardBody } from '@heroui/react';
 import { Dropdown } from '@heroui/react';
-import { warn } from 'tauri-plugin-log-api';
+import { warn } from '@tauri-apps/plugin-log';
 import { Button } from '@heroui/react';
 import { Input } from '@heroui/react';
 import { Card } from '@heroui/react';

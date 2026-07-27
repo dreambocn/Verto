@@ -1,4 +1,4 @@
-import { fetch, Body } from '@tauri-apps/plugin-http';
+import { fetch, Body } from '../../../utils/tauri-http';
 import { Language } from './info';
 import { defaultRequestArguments } from './Config';
 

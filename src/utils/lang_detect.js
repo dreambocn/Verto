@@ -1,4 +1,4 @@
-import { fetch, Body } from '@tauri-apps/plugin-http';
+import { fetch, Body } from './tauri-http';
 import { langDetect } from './tauri-commands';
 import { store } from './store';
 import { v4 as uuidv4 } from 'uuid';

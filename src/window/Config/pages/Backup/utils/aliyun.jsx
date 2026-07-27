@@ -1,5 +1,5 @@
 import { local, aliyun } from '../../../../../utils/tauri-commands';
-import { Body, fetch } from '@tauri-apps/plugin-http';
+import { Body, fetch } from '../../../../../utils/tauri-http';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 
 export async function backup(token, name) {

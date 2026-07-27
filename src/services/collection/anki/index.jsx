@@ -1,4 +1,4 @@
-import { fetch, Body } from '@tauri-apps/plugin-http';
+import { fetch, Body } from '../../../utils/tauri-http';
 import { store } from '../../../utils/store';
 
 export async function collection(source, target, options = {}) {
