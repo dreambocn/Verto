@@ -316,9 +316,9 @@ export default function Translate() {
                                                             <div
                                                                 ref={provided.innerRef}
                                                                 {...provided.draggableProps}
+                                                                {...provided.dragHandleProps}
                                                             >
                                                                 <TargetArea
-                                                                    {...provided.dragHandleProps}
                                                                     index={index}
                                                                     name={serviceInstanceKey}
                                                                     translateServiceInstanceList={
