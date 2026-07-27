@@ -1,12 +1,12 @@
-import { type, arch as archFn, version } from '@tauri-apps/api/os';
+import { type, arch as archFn, version, type OsType, type Arch } from '@tauri-apps/api/os';
 import { getVersion } from '@tauri-apps/api/app';
 
-export let osType = '';
-export let arch = '';
+export let osType: OsType | '' = '';
+export let arch: Arch | '' = '';
 export let osVersion = '';
 export let appVersion = '';
 
-export async function initEnv() {
+export async function initEnv(): Promise<void> {
     osType = await type();
     arch = await archFn();
     osVersion = await version();

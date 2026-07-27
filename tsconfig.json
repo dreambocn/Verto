@@ -20,8 +20,9 @@
         "allowJs": true,
         "checkJs": false,
 
-        /* Linting — 起步宽松，Phase 2 逐步收紧到 strict */
-        "strict": false,
+        /* Linting — strict 已对 .ts/.tsx 开启（checkJs:false，暂不检查存量 .jsx）；
+           随 .jsx→.tsx 增量迁移，strict 覆盖面自动扩大 */
+        "strict": true,
         "noUnusedLocals": false,
         "noUnusedParameters": false,
         "noFallthroughCasesInSwitch": true
