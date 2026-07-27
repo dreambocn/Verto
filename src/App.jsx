@@ -1,4 +1,4 @@
-import { appWindow } from '@tauri-apps/api/window';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { BrowserRouter } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { warn } from 'tauri-plugin-log-api';
@@ -10,6 +10,7 @@ import { store } from './utils/store';
 import { useConfig } from './hooks';
 import './style.css';
 import './i18n';
+const appWindow = getCurrentWebviewWindow()
 
 // 按窗口懒加载：每个物理窗口只下载自身组件 chunk，而非整个 bundle
 const Screenshot = lazy(() => import('./window/Screenshot'));

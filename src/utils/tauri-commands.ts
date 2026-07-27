@@ -8,7 +8,7 @@
  *
  * 约定：Tauri v1 自动把 JS 侧 camelCase 参数键映射到 Rust 侧 snake_case，故此处统一用 camelCase。
  */
-import { invoke } from '@tauri-apps/api/tauri';
+import { invoke } from '@tauri-apps/api/core';
 
 // ── 截图 / OCR ───────────────────────────────────────────────
 export const screenshot = (x: number, y: number): Promise<void> => invoke('screenshot', { x, y });

@@ -1,4 +1,4 @@
-import { readTextFile, BaseDirectory } from '@tauri-apps/api/fs';
+import { readTextFile, BaseDirectory } from '@tauri-apps/plugin-fs';
 import { DropdownTrigger } from '@heroui/react';
 import { useDisclosure } from '@heroui/react';
 import toast, { Toaster } from 'react-hot-toast';

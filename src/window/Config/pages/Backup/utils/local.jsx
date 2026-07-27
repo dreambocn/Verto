@@ -1,4 +1,4 @@
-import { save, open } from '@tauri-apps/api/dialog';
+import { save, open } from '@tauri-apps/plugin-dialog';
 import { local } from '../../../../../utils/tauri-commands';
 
 export async function backup() {

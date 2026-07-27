@@ -1,6 +1,6 @@
-import { Store } from 'tauri-plugin-store-api';
+import { Store } from '@tauri-apps/plugin-store';
 import { appConfigDir, join } from '@tauri-apps/api/path';
-import { watch } from 'tauri-plugin-fs-watch-api';
+import { watch } from '@tauri-apps/plugin-fs';
 import { reloadStore } from './tauri-commands';
 
 export let store = new Store();

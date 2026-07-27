@@ -1,5 +1,5 @@
 import { Card, CardBody, CardFooter, Button, Tooltip } from '@heroui/react';
-import { appWindow } from '@tauri-apps/api/window';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import React, { useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { MdContentCopy } from 'react-icons/md';
@@ -8,6 +8,7 @@ import { atom, useAtom } from 'jotai';
 
 import { getBase64, copyImg } from '../../../utils/tauri-commands';
 import { useConfig } from '../../../hooks';
+const appWindow = getCurrentWebviewWindow()
 
 export const base64Atom = atom('');
 let unlisten = null;

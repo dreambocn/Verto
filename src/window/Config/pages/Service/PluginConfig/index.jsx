@@ -5,7 +5,7 @@ import { DropdownMenu } from '@heroui/react';
 import { DropdownItem } from '@heroui/react';
 import { Dropdown } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/shell';
+import { open } from '@tauri-apps/plugin-shell';
 import React from 'react';
 
 import { useConfig } from '../../../../../hooks';

@@ -1,4 +1,4 @@
-import { fetch, Body } from '@tauri-apps/api/http';
+import { fetch, Body } from '@tauri-apps/plugin-http';
 
 export async function translate(text, _from, _to) {
     const res = await fetch(`https://pot-app.com/api/dict`, {

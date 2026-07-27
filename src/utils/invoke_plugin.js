@@ -1,10 +1,11 @@
 import { appCacheDir, appConfigDir, join } from "@tauri-apps/api/path";
-import { readBinaryFile, readTextFile } from "@tauri-apps/api/fs";
+import { readBinaryFile, readTextFile } from "@tauri-apps/plugin-fs";
 import { runBinary } from "./tauri-commands";
-import Database from "tauri-plugin-sql-api";
-import { http } from "@tauri-apps/api";
+import Database from "@tauri-apps/plugin-sql";
+import {  } from "@tauri-apps/api";
 import CryptoJS from "crypto-js";
 import { osType } from "./env";
+import * as http from "@tauri-apps/plugin-http"
 
 export async function invoke_plugin(pluginType, pluginName) {
     let configDir = await appConfigDir();

@@ -6,7 +6,7 @@ import { DropdownItem } from '@heroui/react';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { Dropdown } from '@heroui/react';
-import { open } from '@tauri-apps/api/shell';
+import { open } from '@tauri-apps/plugin-shell';
 import React, { useState } from 'react';
 
 import { useConfig } from '../../../hooks/useConfig';

@@ -1,4 +1,4 @@
-import { unregister, isRegistered } from '@tauri-apps/api/globalShortcut';
+import { unregister, isRegistered } from '@tauri-apps/plugin-global-shortcut';
 import toast, { Toaster } from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 import { CardBody } from '@heroui/react';

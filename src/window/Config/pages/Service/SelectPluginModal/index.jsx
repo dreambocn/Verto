@@ -1,10 +1,10 @@
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button } from '@heroui/react';
-import { removeDir, BaseDirectory } from '@tauri-apps/api/fs';
-import { open as openInBrowser } from '@tauri-apps/api/shell';
+import { removeDir, BaseDirectory } from '@tauri-apps/plugin-fs';
+import { open as openInBrowser } from '@tauri-apps/plugin-shell';
 import toast, { Toaster } from 'react-hot-toast';
 import { MdDeleteOutline } from 'react-icons/md';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/api/dialog';
+import { open } from '@tauri-apps/plugin-dialog';
 import React, { useState } from 'react';
 
 import { installPlugin } from '../../../../../utils/tauri-commands';

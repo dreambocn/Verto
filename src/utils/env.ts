@@ -1,4 +1,4 @@
-import { type, arch as archFn, version, type OsType, type Arch } from '@tauri-apps/api/os';
+import { type, arch as archFn, version, type OsType, type Arch } from '@tauri-apps/plugin-os';
 import { getVersion } from '@tauri-apps/api/app';
 
 export let osType: OsType | '' = '';

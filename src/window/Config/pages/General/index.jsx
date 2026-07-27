@@ -1,4 +1,4 @@
-import { enable, isEnabled, disable } from 'tauri-plugin-autostart-api';
+import { enable, isEnabled, disable } from '@tauri-apps/plugin-autostart';
 import { DropdownTrigger } from '@heroui/react';
 import React, { useState, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
