@@ -7,8 +7,8 @@ pub enum Error {
     Error(#[from] Box<dyn std::error::Error>),
     #[error(transparent)]
     Dav(#[from] reqwest_dav::Error),
-    #[error(transparent)]
-    DavRe(#[from] reqwest_dav::re_exports::reqwest::Error),
+    // reqwest_dav 0.2 起复用 reqwest 0.12，其 re_exports::reqwest::Error 与下方
+    // Reqwest(reqwest::Error) 同类型，故不再单列 DavRe（否则 From 实现冲突）
     #[error(transparent)]
     Serde(#[from] serde_json::Error),
     #[error(transparent)]
