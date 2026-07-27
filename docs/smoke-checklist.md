@@ -100,6 +100,29 @@ created: 2026-07-27
 
 ---
 
+## Tauri v2 迁移专项验证（Phase 3 后必查）
+
+> 迁移已至编译通过（cargo build/test + vite build/tsc/lint 全绿）。以下为 v2 特有的运行时风险点，
+> `pnpm tauri dev` 起来后重点观察控制台是否有 `permission`/`not allowed`/`scope` 报错。
+
+- [ ] **权限（capabilities）**：各窗口能正常调用命令/插件，无 "xxx not allowed" / "URL not allowed"；
+      若报错，往 `src-tauri/capabilities/migrated.json` 补对应 permission 或 scope。
+- [ ] **http 兼容 shim**（`src/utils/tauri-http.ts`）：翻译/OCR 的网络请求成功——
+      重点验证 `Body.json`（openai/deepl 等）、`Body.form` 多部分（simple_latex/baidu OCR 文件上传）、
+      `query` 参数（baidu 翻译）、`res.data` 解析、`responseType` binary（tts 音频）。
+- [ ] **托盘**：只出现**一个**托盘图标（已删 config trayIcon）；macOS 为单色模板图标；
+      11 语言菜单切换、各菜单项动作、Windows 左键点击。
+- [ ] **全局快捷键**（plugin-global-shortcut）：四个快捷键注册/触发/动态改。
+- [ ] **剪贴板**（plugin-clipboard-manager）：文本读写；图片复制（Rust arboard）。
+- [ ] **自动更新**（plugin-updater）：`check()` 判定新版本、`downloadAndInstall` 进度回调、装后 `relaunch`；
+      需确认 `updater/updater.mjs` 生成的 v2 manifest（`version` 字段 + 各平台产物文件名）与实际 `tauri build` 产物一致。
+- [ ] **store 持久化**（plugin-store）：配置读写、跨窗口同步；`store.js` 用 plugin-fs `watch` 监听 config.json。
+- [ ] **fs baseDir**（plugin-fs）：插件列表加载（`readDir`/`readTextFile`，选项已从 `dir` 改 `baseDir`）、
+      `readFile`（原 readBinaryFile）、`remove`（原 removeDir）删插件。
+- [ ] **窗口阴影**：非 Linux 窗口有阴影（v2 内置 `set_shadow`）。
+- [ ] **外部插件系统**：`eval` 插件加载 + 注入的 `http`（走 shim）/`Database`/`readBinaryFile` 可用。
+- [ ] **DevTools**：release 下 F12 行为符合预期（Cargo 启用了 devtools feature）。
+
 ## 迁移前基线记录（Phase 3 前填写）
 
 | 项 | 平台 | 结果 | 备注 |
