@@ -15,7 +15,7 @@ import { Input } from '@heroui/react';
 import { Card } from '@heroui/react';
 import { useTheme } from 'next-themes';
 
-import { fontList, updateTray } from '../../../../utils/tauri-commands';
+import { fontList as getFontList, updateTray } from '../../../../utils/tauri-commands';
 
 import { useConfig } from '../../../../hooks/useConfig';
 import { LanguageFlag } from '../../../../utils/language';
@@ -73,7 +73,7 @@ export default function General() {
         isEnabled().then((v) => {
             setAutoStart(v);
         });
-        fontList().then((v) => {
+        getFontList().then((v) => {
             setFontList(v);
         });
     }, []);
