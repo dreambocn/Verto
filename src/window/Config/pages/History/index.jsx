@@ -1,12 +1,12 @@
-import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@nextui-org/react';
-import { Table, TableHeader, TableColumn, TableBody, TableRow, TableCell } from '@nextui-org/react';
+import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@heroui/react';
+import { Table, TableHeader, TableColumn, TableBody, TableRow, TableCell } from '@heroui/react';
 import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/api/fs';
-import { Textarea, Button, ButtonGroup } from '@nextui-org/react';
+import { Textarea, Button, ButtonGroup } from '@heroui/react';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 import { convertFileSrc } from '@tauri-apps/api/tauri';
 import React, { useEffect, useState } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
-import { Pagination } from '@nextui-org/react';
+import { Pagination } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
 import Database from 'tauri-plugin-sql-api';
 

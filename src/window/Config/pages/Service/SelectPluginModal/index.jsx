@@ -1,4 +1,4 @@
-import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button } from '@nextui-org/react';
+import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button } from '@heroui/react';
 import { removeDir, BaseDirectory } from '@tauri-apps/api/fs';
 import { open as openInBrowser } from '@tauri-apps/api/shell';
 import toast, { Toaster } from 'react-hot-toast';

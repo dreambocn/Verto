@@ -1,18 +1,18 @@
 import { enable, isEnabled, disable } from 'tauri-plugin-autostart-api';
-import { DropdownTrigger } from '@nextui-org/react';
+import { DropdownTrigger } from '@heroui/react';
 import React, { useState, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
-import { DropdownMenu } from '@nextui-org/react';
-import { DropdownItem } from '@nextui-org/react';
+import { DropdownMenu } from '@heroui/react';
+import { DropdownItem } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
-import { CardBody } from '@nextui-org/react';
-import { Dropdown } from '@nextui-org/react';
+import { CardBody } from '@heroui/react';
+import { Dropdown } from '@heroui/react';
 import { info } from 'tauri-plugin-log-api';
-import { Button } from '@nextui-org/react';
-import { Switch } from '@nextui-org/react';
+import { Button } from '@heroui/react';
+import { Switch } from '@heroui/react';
 import 'flag-icons/css/flag-icons.min.css';
-import { Input } from '@nextui-org/react';
-import { Card } from '@nextui-org/react';
+import { Input } from '@heroui/react';
+import { Card } from '@heroui/react';
 import { invoke } from '@tauri-apps/api';
 import { useTheme } from 'next-themes';
 

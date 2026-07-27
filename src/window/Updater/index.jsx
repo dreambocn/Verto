@@ -1,4 +1,4 @@
-import { Code, Card, CardBody, Button, Progress, Skeleton } from '@nextui-org/react';
+import { Code, Card, CardBody, Button, Progress, Skeleton } from '@heroui/react';
 import { checkUpdate, installUpdate } from '@tauri-apps/api/updater';
 import React, { useEffect, useState } from 'react';
 import { appWindow } from '@tauri-apps/api/window';

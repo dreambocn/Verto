@@ -1,6 +1,6 @@
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
 import { appWindow } from '@tauri-apps/api/window';
-import { NextUIProvider } from '@nextui-org/react';
+import { HeroUIProvider } from '@heroui/react';
 import ReactDOM from 'react-dom/client';
 import React from 'react';
 
@@ -19,10 +19,10 @@ initStore().then(async () => {
     const rootElement = document.getElementById('root');
     const root = ReactDOM.createRoot(rootElement);
     root.render(
-        <NextUIProvider>
+        <HeroUIProvider>
             <NextThemesProvider attribute='class'>
                 <App />
             </NextThemesProvider>
-        </NextUIProvider>
+        </HeroUIProvider>
     );
 });

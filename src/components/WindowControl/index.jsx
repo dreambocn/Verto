@@ -2,7 +2,7 @@ import { VscChromeClose, VscChromeMinimize, VscChromeMaximize, VscChromeRestore 
 import React, { useEffect, useState } from 'react';
 import { appWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
-import { Button } from '@nextui-org/react';
+import { Button } from '@heroui/react';
 
 import { osType } from '../../utils/env';
 import './style.css';

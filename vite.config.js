@@ -24,8 +24,9 @@ export default defineConfig(async () => ({
                 daemon: resolve(__dirname, 'daemon.html'),
             },
         },
-        // Tauri supports es2021
-        target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'safari11',
+        // Tauri supports es2021；HeroUI 2.8 的依赖使用 BigInt 字面量（ES2020），
+        // 故非 Windows 目标从 safari11 提到 safari14（BigInt 起始支持版本）
+        target: process.env.TAURI_PLATFORM == 'windows' ? 'chrome105' : 'safari14',
         // don't minify for debug builds
         minify: !process.env.TAURI_DEBUG ? 'esbuild' : false,
         // produce sourcemaps for debug builds
