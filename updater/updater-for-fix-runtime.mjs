@@ -18,7 +18,7 @@ async function resolveUpdater() {
     const windows_aarch64_sig = await getSignature(`https://github.com/pot-app/pot-desktop/releases/download/${version}/pot_${version}_arm64_fix_webview2_runtime-setup.nsis.zip.sig`);
 
     let updateData = {
-        name: version,
+        version: version,
         notes: changelog,
         pub_date: new Date().toISOString(),
         platforms: {

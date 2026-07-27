@@ -24,7 +24,8 @@ async function resolveUpdater() {
     const linux_x86_64_sig = await getSignature(`https://github.com/pot-app/pot-desktop/releases/download/${version}/pot_${version}_amd64.AppImage.tar.gz.sig`);
 
     let updateData = {
-        name: version,
+        // Tauri v2 updater manifest 使用 `version` 字段（v1 曾用 `name`）
+        version: version,
         notes: changelog,
         pub_date: new Date().toISOString(),
         platforms: {
