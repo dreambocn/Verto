@@ -14,10 +14,7 @@ use tauri::Monitor;
 use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
-// NOTE: window-shadows 0.2 依赖 raw-window-handle 0.5，与 Tauri v2 的 WebviewWindow
-// (raw-window-handle 0.6) 不兼容，暂时禁用阴影；后续可迁移到 window-vibrancy。
-// #[cfg(any(target_os = "macos", target_os = "windows"))]
-// use window_shadows::set_shadow;
+// Tauri v2 的 WebviewWindow 内置 set_shadow，无需第三方 window-shadows crate。
 
 // Get daemon window instance
 fn get_daemon_window() -> WebviewWindow {
@@ -110,9 +107,9 @@ fn build_window(label: &str, title: &str) -> (WebviewWindow, bool) {
             let window = builder.build().unwrap();
 
             if label != "screenshot" {
-                // window-shadows 与 Tauri v2 不兼容，暂时禁用（见文件顶部说明）
-                // #[cfg(not(target_os = "linux"))]
-                // set_shadow(&window, true).unwrap_or_default();
+                // Tauri v2 内置窗口阴影（Windows/macOS 生效，Linux 无操作）
+                #[cfg(not(target_os = "linux"))]
+                let _ = window.set_shadow(true);
             }
             let _ = window.current_monitor();
             (window, false)
