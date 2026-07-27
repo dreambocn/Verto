@@ -84,3 +84,25 @@ pub fn lang_detect(text: &str) -> Result<&str, ()> {
         return Ok("en");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::lang_detect;
+
+    #[test]
+    fn detects_english() {
+        let text = "This is a clearly written English sentence used for language detection.";
+        assert_eq!(lang_detect(text), Ok("en"));
+    }
+
+    #[test]
+    fn detects_chinese() {
+        let text = "这是一段用于语言检测的中文文本，内容足够清晰明确。";
+        assert_eq!(lang_detect(text), Ok("zh_cn"));
+    }
+
+    #[test]
+    fn empty_or_unknown_falls_back_to_english() {
+        assert_eq!(lang_detect(""), Ok("en"));
+    }
+}

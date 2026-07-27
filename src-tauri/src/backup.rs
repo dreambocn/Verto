@@ -63,10 +63,10 @@ pub async fn webdav(
             let options =
                 SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
             zip.start_file("config.json", options)?;
-            zip.write(&std::fs::read(&config_path)?)?;
+            zip.write_all(&std::fs::read(&config_path)?)?;
             if database_path.exists() {
                 zip.start_file("history.db", options)?;
-                zip.write(&std::fs::read(&database_path)?)?;
+                zip.write_all(&std::fs::read(&database_path)?)?;
             }
             if plugin_path.exists() {
                 for entry in WalkDir::new(plugin_path) {
@@ -79,7 +79,7 @@ pub async fn webdav(
                     if path.is_file() {
                         info!("adding file {path:?} as {file_name:?} ...");
                         zip.start_file(file_name, options)?;
-                        zip.write(&std::fs::read(entry.path())?)?;
+                        zip.write_all(&std::fs::read(entry.path())?)?;
                     } else {
                         continue;
                     }
@@ -132,10 +132,10 @@ pub async fn local(operate: &str, path: String) -> Result<String, Error> {
             let options =
                 SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
             zip.start_file("config.json", options)?;
-            zip.write(&std::fs::read(&config_path)?)?;
+            zip.write_all(&std::fs::read(&config_path)?)?;
             if database_path.exists() {
                 zip.start_file("history.db", options)?;
-                zip.write(&std::fs::read(&database_path)?)?;
+                zip.write_all(&std::fs::read(&database_path)?)?;
             }
             if plugin_path.exists() {
                 for entry in WalkDir::new(plugin_path) {
@@ -148,7 +148,7 @@ pub async fn local(operate: &str, path: String) -> Result<String, Error> {
                     if path.is_file() {
                         info!("adding file {path:?} as {file_name:?} ...");
                         zip.start_file(file_name, options)?;
-                        zip.write(&std::fs::read(entry.path())?)?;
+                        zip.write_all(&std::fs::read(entry.path())?)?;
                     } else {
                         continue;
                     }

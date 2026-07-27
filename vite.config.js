@@ -31,4 +31,10 @@ export default defineConfig(async () => ({
         // produce sourcemaps for debug builds
         sourcemap: !!process.env.TAURI_DEBUG,
     },
+    // Vitest 配置（与 Vite 共用）
+    test: {
+        environment: 'node',
+        include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
+        // 组件测试按需在文件顶部用 // @vitest-environment jsdom 切换
+    },
 }));
