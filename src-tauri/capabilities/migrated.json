@@ -3,7 +3,7 @@
   "description": "permissions that were migrated from v1",
   "local": true,
   "windows": [
-    "main"
+    "*"
   ],
   "permissions": [
     "core:default",
@@ -86,6 +86,12 @@
     "os:allow-locale",
     "os:allow-hostname",
     "clipboard-manager:allow-read-text",
-    "clipboard-manager:allow-write-text"
+    "clipboard-manager:allow-write-text",
+    "store:default",
+    "sql:default",
+    "process:default",
+    "updater:default",
+    "autostart:default",
+    "log:default"
   ]
 }

@@ -21,3 +21,4 @@ dist-ssr
 *.sln
 *.sw?
 .cargo/
+src-tauri/gen/
