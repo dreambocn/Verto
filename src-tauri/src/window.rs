@@ -92,7 +92,9 @@ fn build_window(label: &str, title: &str) -> (WebviewWindow, bool) {
             .additional_browser_args("--disable-web-security")
             .focused(true)
             .title(title)
-            .visible(false);
+            // v2 下先让窗口可见（原 visible(false) 依赖前端渲染后调 show()，
+            // 若前端启动异常会导致窗口永不显示、且无法打开 DevTools 调试）
+            .visible(true);
 
             #[cfg(target_os = "macos")]
             {

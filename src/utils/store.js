@@ -11,8 +11,13 @@ export async function initStore() {
     const appConfigDirPath = await appConfigDir();
     const appConfigPath = await join(appConfigDirPath, 'config.json');
     store = new LazyStore(appConfigPath);
-    const _ = await watch(appConfigPath, async () => {
-        await store.reload();
-        await reloadStore();
-    });
+    // 监听 config.json 外部变更以跨实例同步；watch 失败（如权限缺失）不应阻塞应用启动
+    try {
+        await watch(appConfigPath, async () => {
+            await store.reload();
+            await reloadStore();
+        });
+    } catch (e) {
+        console.error('watch config.json failed:', e);
+    }
 }
