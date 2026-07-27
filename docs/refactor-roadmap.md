@@ -16,13 +16,15 @@ scope: 重构 / 依赖升级 / 性能优化 / TypeScript 工程底座 / Tauri v1
 | Phase | 状态 | 说明 | commit |
 |---|---|---|---|
 | 0 基线护栏 | ✅ 完成 | tsconfig/eslint/vitest/clippy/CI 门禁；顺带修 backup.rs 备份损坏 bug | ac55cf6 |
-| 1 换库+升级 | ✅ 完成（Rust 部分顺延） | dnd→hello-pangea、NextUI→HeroUI、前端小版本升级；Rust crate 换（xcap/reqwest_dav）因 crates.io 不可达顺延 P3 | 794283c, 34213c8 |
+| 1 换库+升级 | ✅ 完成 | dnd→hello-pangea、NextUI→HeroUI、前端小版本升级、**xcap/reqwest_dav 已编译验证**（经 rsproxy 镜像解锁 crates.io） | 794283c, 34213c8, 5348a10 |
 | 2 TS 底座 | ✅ 完成 | 类型化 invoke 边界 + 服务契约 + strict + env.ts；组件 .tsx 增量推进 | 5eba64b, 290b558 |
-| 3 Tauri v2 | ⛔ 环境阻塞 | **本环境 crates.io 不可达，无法下载 tauri2 编译验证**；已交付 diff 级可执行 PLAN，待有网络机器运行 | 9fbf30b (PLAN) |
+| 3 Tauri v2 | ✅ 编译通过（待冒烟） | 环境经 rsproxy.cn 镜像解锁；`tauri migrate` 打底 + 前后端全量迁移：**cargo build/test + vite build/tsc/lint/vitest 全绿**。运行时行为待手工冒烟 | 1959240, 67e0a78, 0fb6824, bed6759, bd776b9 |
 | 4 性能 | ✅ 前端完成 | bundle 拆分 2137→439kB + 按窗口懒加载；Rust/度量项顺延（需运行 app / 产品决策）| 607837f |
 | 5 AI 底座 | ✅ 骨架完成 | LLM prompt 模板骨架 + 单测 + 设计文档；完整功能按 D5 待单独需求 | 6563115 |
 
-**唯一硬阻塞**：Phase 3 的 Rust 侧（`static.crates.io`/`index.crates.io` 连接超时）。所有可在本环境验证的工作均已完成并 build/lint/typecheck/test 通过。详见 `docs/PLAN-phase-3.md`。
+**环境突破**：原 `static.crates.io` 不可达的硬阻塞已通过配置 `rsproxy.cn` 镜像（`.cargo/config.toml`，环境相关不入库）解决，Phase 3 Rust 侧得以真实编译验证。
+
+**Phase 3 剩余（运行时，非编译）**：需按 `docs/smoke-checklist.md` 手工冒烟验证托盘菜单/全局快捷键/剪贴板/更新/窗口/各服务 http 请求；已知待办：window-shadows→window-vibrancy（v2 依赖冲突暂注释 set_shadow）、macOS 托盘模板图标、http scope 与插件权限的运行时确认。详见 `docs/PLAN-phase-3.md`。
 
 ---
 

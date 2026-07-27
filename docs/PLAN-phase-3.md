@@ -1,16 +1,19 @@
 ---
 title: PLAN — Phase 3 Tauri v1 → v2 迁移
-status: blocked-by-environment
+status: compiled-pending-smoke
 phase: 3
 created: 2026-07-27
-blocker: 本环境 static.crates.io / index.crates.io 不可达（connection timed out），
-  无法下载 tauri 2 + v2 插件的新 crate 进行编译验证。本 PLAN 为 diff 级可执行方案，
-  待在 crates.io 可达的机器上运行验证。
+updated: 2026-07-27
+note: >-
+  原 static.crates.io 不可达的阻塞已通过配置 rsproxy.cn 镜像解决。迁移已执行完成，
+  cargo build/test + vite build/tsc/lint/vitest 全绿。剩余为运行时手工冒烟。
+  本 PLAN 保留作为迁移记录与冒烟检查依据。
 ---
 
 # Phase 3 — Tauri v1 → v2 迁移（可执行 PLAN）
 
-> ⚠️ 前置：必须在 **crates.io 可达** 的环境执行（本会话环境网络不通）。
+> ✅ 已执行至编译通过（前后端）。剩余：按本文件 + `docs/smoke-checklist.md` 手工冒烟。
+> （历史备注：原环境 static.crates.io 不可达，已用 rsproxy.cn 镜像解锁）
 > 强烈建议在 **独立分支 / git worktree** 进行，分子系统小步提交，每步过 `docs/smoke-checklist.md` 对应项。
 > 迁移前先在 v1 状态跑一遍完整冒烟清单，记录为基线。
 
