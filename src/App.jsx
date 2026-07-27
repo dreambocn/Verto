@@ -2,19 +2,21 @@ import { appWindow } from '@tauri-apps/api/window';
 import { BrowserRouter } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { warn } from 'tauri-plugin-log-api';
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 
 import { openDevtools } from './utils/tauri-commands';
-import Screenshot from './window/Screenshot';
-import Translate from './window/Translate';
-import Recognize from './window/Recognize';
-import Updater from './window/Updater';
 import { store } from './utils/store';
-import Config from './window/Config';
 import { useConfig } from './hooks';
 import './style.css';
 import './i18n';
+
+// 按窗口懒加载：每个物理窗口只下载自身组件 chunk，而非整个 bundle
+const Screenshot = lazy(() => import('./window/Screenshot'));
+const Translate = lazy(() => import('./window/Translate'));
+const Recognize = lazy(() => import('./window/Recognize'));
+const Updater = lazy(() => import('./window/Updater'));
+const Config = lazy(() => import('./window/Config'));
 
 const windowMap = {
     translate: <Translate />,
@@ -113,5 +115,9 @@ export default function App() {
         }
     }, [appFont, appFallbackFont, appFontSize]);
 
-    return <BrowserRouter>{windowMap[appWindow.label]}</BrowserRouter>;
+    return (
+        <BrowserRouter>
+            <Suspense fallback={null}>{windowMap[appWindow.label]}</Suspense>
+        </BrowserRouter>
+    );
 }

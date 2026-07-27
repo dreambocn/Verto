@@ -23,6 +23,22 @@ export default defineConfig(async () => ({
                 index: resolve(__dirname, 'index.html'),
                 daemon: resolve(__dirname, 'daemon.html'),
             },
+            output: {
+                // 把重量级第三方库拆成独立 vendor chunk，缩小主 chunk、提升缓存命中
+                manualChunks(id) {
+                    if (!id.includes('node_modules')) return undefined;
+                    if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id))
+                        return 'vendor-react';
+                    if (/[\\/]node_modules[\\/](@heroui|@react-aria|@react-stately|@react-types|@internationalized)[\\/]/.test(id))
+                        return 'vendor-heroui';
+                    if (/[\\/]node_modules[\\/](framer-motion|@react-spring|motion-dom|motion-utils|@emotion)[\\/]/.test(id))
+                        return 'vendor-motion';
+                    if (/[\\/]node_modules[\\/](tesseract\.js|jsqr)[\\/]/.test(id)) return 'vendor-ocr';
+                    if (/[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/.test(id)) return 'vendor-i18n';
+                    if (/[\\/]node_modules[\\/](crypto-js|jose|md5)[\\/]/.test(id)) return 'vendor-crypto';
+                    return 'vendor';
+                },
+            },
         },
         // Tauri supports es2021；HeroUI 2.8 的依赖使用 BigInt 字面量（ES2020），
         // 故非 Windows 目标从 safari11 提到 safari14（BigInt 起始支持版本）
