@@ -17,6 +17,8 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu_en(app, false, "disable");
     let _ = TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().unwrap().clone())
+        // macOS 菜单栏按模板（单色）渲染，还原原 iconAsTemplate 行为
+        .icon_as_template(cfg!(target_os = "macos"))
         .menu(&menu)
         .on_menu_event(|app, event| tray_event_handler(app, event.id().as_ref()))
         .on_tray_icon_event(|_tray, _event| {
