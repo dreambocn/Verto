@@ -15,9 +15,17 @@ use tauri::{AppHandle, Manager};
 // Create the tray icon (called once in setup)
 pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu_en(app, false, "disable");
+    // 加载专用托盘图标（原 config trayIcon 的行为）：macOS 用单色模板 tray.ico，
+    // 否则用 icon.ico/png。用 default_window_icon 会把彩色 app 图标当模板渲染成实心方块。
+    #[cfg(target_os = "macos")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons_mac/tray.ico"))?;
+    #[cfg(target_os = "windows")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.ico"))?;
+    #[cfg(target_os = "linux")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))?;
     let _ = TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().unwrap().clone())
-        // macOS 菜单栏按模板（单色）渲染，还原原 iconAsTemplate 行为
+        .icon(icon)
+        // macOS 菜单栏按模板（单色）渲染
         .icon_as_template(cfg!(target_os = "macos"))
         .menu(&menu)
         .on_menu_event(|app, event| tray_event_handler(app, event.id().as_ref()))
