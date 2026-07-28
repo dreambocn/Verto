@@ -1,9 +1,11 @@
 #!/bin/bash
 
-wget https://nodejs.org/dist/v19.8.1/node-v19.8.1-linux-x64.tar.xz
-tar -Jxvf ./node-v19.8.1-linux-x64.tar.xz
-export PATH=$(pwd)/node-v19.8.1-linux-x64/bin:$PATH
-npm install pnpm -g
+# 宿主端（x64）只负责跑前端构建，与交叉编译的 target 无关，故各 target 统一用 linux-x64
+NODE_VERSION=v24.18.0
+wget https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz
+tar -Jxvf ./node-${NODE_VERSION}-linux-x64.tar.xz
+export PATH=$(pwd)/node-${NODE_VERSION}-linux-x64/bin:$PATH
+npm install pnpm@10.34.5 -g
 
 rustup target add "$INPUT_TARGET"
 rustup toolchain install --force-non-host "$INPUT_TOOLCHAIN"

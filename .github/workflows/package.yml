@@ -15,13 +15,11 @@ jobs:
 
             - name: Install pnpm
               uses: pnpm/action-setup@v4
-              with:
-                  version: 10
 
             - name: Setup Node
               uses: actions/setup-node@v4
               with:
-                  node-version: 21
+                  node-version: 24
                   cache: pnpm
 
             - name: Install frontend deps
@@ -154,7 +152,7 @@ jobs:
             - name: Setup Nodejs
               uses: actions/setup-node@v4
               with:
-                  node-version: 21
+                  node-version: 24
             - name: Install Rust Stable
               uses: dtolnay/rust-toolchain@stable
             - name: install dependencies
@@ -162,8 +160,6 @@ jobs:
                   rustup target add ${{ matrix.target }}
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
-              with:
-                  version: 9
             - name: Install Dependencies
               run: pnpm install
             - name: Code Format
@@ -245,7 +241,7 @@ jobs:
             - name: Setup Nodejs
               uses: actions/setup-node@v4
               with:
-                  node-version: 21
+                  node-version: 24
             - name: Install Rust Stable
               uses: dtolnay/rust-toolchain@stable
             - name: install dependencies
@@ -254,8 +250,6 @@ jobs:
                   rustup toolchain install --force-non-host ${{ matrix.toolchain }}
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
-              with:
-                  version: 9
             - name: Install Dependencies
               run: pnpm install
             - name: Code Format
@@ -307,7 +301,7 @@ jobs:
             - name: Setup Nodejs
               uses: actions/setup-node@v4
               with:
-                  node-version: 21
+                  node-version: 24
             - name: Install Rust Stable
               uses: dtolnay/rust-toolchain@stable
             - name: install dependencies
@@ -316,8 +310,6 @@ jobs:
                   rustup toolchain install --force-non-host ${{ matrix.toolchain }}
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
-              with:
-                  version: 9
             - name: Install Dependencies
               run: pnpm install
             - name: Code Format
@@ -449,8 +441,11 @@ jobs:
                   echo "VERSION=$(git describe --tags | sed 's/-[0-9]*-.*//g')"
             - name: Setup pnpm
               uses: pnpm/action-setup@v4
+            - name: Setup Node
+              uses: actions/setup-node@v4
               with:
-                  version: 9
+                  node-version: 24
+                  cache: pnpm
             - name: pnpm install
               run: pnpm install
             - name: Release updater file

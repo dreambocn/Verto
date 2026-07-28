@@ -268,8 +268,8 @@ windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screens
 
 ### 요구 사항
 
-- Node.js >= 18.0.0
-- pnpm >= 8.5.0
+- Node.js >= 24.0.0
+- pnpm >= 10.0.0
 - Rust >= 1.80.0
 
 ### 빌드 절차
