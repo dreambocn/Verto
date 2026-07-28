@@ -93,7 +93,21 @@ export async function fetch<T = any>(input: string, options: FetchOptions = {}):
 
     const headers: Record<string, any> = { ...(options.headers ?? {}) };
     let body: BodyInit | undefined;
-    const b = options.body;
+    let b: any = options.body;
+    // 兼容部分服务手写的 v1 裸 Body 结构 { type: 'Json'|'Text'|'Form'|'Bytes', payload }
+    // （v1 的 Body.json/text/form 本就是这个形状，若干服务直接构造字面量而非调用工厂方法）
+    if (
+        b &&
+        typeof b === 'object' &&
+        !(b instanceof Body) &&
+        'payload' in b &&
+        (b.type === 'Json' || b.type === 'Text' || b.type === 'Form' || b.type === 'Bytes')
+    ) {
+        if (b.type === 'Json') b = Body.json(b.payload);
+        else if (b.type === 'Text') b = Body.text(b.payload);
+        else if (b.type === 'Form') b = Body.form(b.payload);
+        else b = b.payload; // Bytes → 原样二进制
+    }
     if (b instanceof Body) {
         if (b.kind === 'json') {
             body = JSON.stringify(b.payload);
