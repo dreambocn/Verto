@@ -23,19 +23,21 @@ export default defineConfig(async () => ({
                 index: resolve(__dirname, 'index.html'),
             },
             output: {
-                // 把重量级第三方库拆成独立 vendor chunk，缩小主 chunk、提升缓存命中
+                // 只把与 React 生态无反向耦合的重量级叶子依赖拆成独立 chunk。
+                //
+                // 不要再按 react / @heroui / framer-motion 分组：这些包（含 @react-aria、
+                // @react-stately、@emotion、react-router 的 @remix-run/router 等传递依赖）
+                // 构成一个强连通分量，手动切开会让切口两侧互相 import，产生 chunk 级循环
+                // 依赖。ESM 按环执行时必有一方在依赖初始化完成前先执行，表现为运行时
+                // `undefined is not an object (evaluating 'y.createContext')`——且只在
+                // 打包后的 release 出现，dev 走原生 ESM 真实依赖图不会复现。
+                // 这部分交给 rollup 依真实依赖图自动分块。
                 manualChunks(id) {
                     if (!id.includes('node_modules')) return undefined;
-                    if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id))
-                        return 'vendor-react';
-                    if (/[\\/]node_modules[\\/](@heroui|@react-aria|@react-stately|@react-types|@internationalized)[\\/]/.test(id))
-                        return 'vendor-heroui';
-                    if (/[\\/]node_modules[\\/](framer-motion|@react-spring|motion-dom|motion-utils|@emotion)[\\/]/.test(id))
-                        return 'vendor-motion';
                     if (/[\\/]node_modules[\\/](tesseract\.js|jsqr)[\\/]/.test(id)) return 'vendor-ocr';
                     if (/[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/.test(id)) return 'vendor-i18n';
                     if (/[\\/]node_modules[\\/](crypto-js|jose|md5)[\\/]/.test(id)) return 'vendor-crypto';
-                    return 'vendor';
+                    return undefined;
                 },
             },
         },
