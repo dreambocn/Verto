@@ -170,6 +170,20 @@ Phase 1      Phase 2                          （可与 1 并行的 Rust 侧
 4. **启动路径**：`main.rs` setup 串行 11 步，评估并行/延后非关键项（如 lang_detect 预热、check_update）。
 5. **托盘重建成本**：`update_tray` 每次全量重建 11 语言菜单，评估缓存。
 6. 剪贴板 500ms 轮询（clipboard.rs）→ 评估事件驱动。
+7. **删除常驻 `daemon` 空白窗口，回收一个 webview 内核实例**（Tauri v1 遗留）。
+   现状核查：`daemon.html` 是不加载任何 JS 的空页面，前端 0 引用；全仓唯一消费者是
+   `window.rs:get_current_monitor()`，只用到 `available_monitors()` / `primary_monitor()`。
+   Tauri 2.11 的 `AppHandle` 已通过 `shared_app_impl!` 直接提供 `available_monitors()` /
+   `primary_monitor()` / `monitor_from_point(x, y)` / `cursor_position()`，**不需要任何 window 实例**，
+   故 `get_daemon_window()` + `daemon.html` + `tauri.conf.json` 的 daemon 窗口配置可整体删除。
+   顺带：`monitor_from_point(x, y)` 可直接替掉 `get_current_monitor()` 手写的坐标遍历循环。
+   收益：常驻内存少一个 webview 实例（Windows 下对应一组 `msedgewebview2.exe` 进程）。
+   **前置事实**：业务窗口（translate 失焦即 `close()`、config/recognize/screenshot 用户关闭）
+   全部走真正的销毁——全仓无 `CloseRequested` 拦截、无 hide 保活，webview 资源本就已释放；
+   **daemon 是当前唯一常驻的 webview**，所以"后台隐藏时释放 webview"这件事只剩它一个目标。
+   **风险**：删除后应用会首次出现"零窗口"状态（现在 daemon 永远在，从未验证过），
+   需在三平台实测 `RunEvent::ExitRequested` + `api.prevent_exit()`（`main.rs:180`）
+   是否足以保活进程，以及托盘菜单与全局快捷键是否仍正常。
 
 **验证**：每项优化前后同口径度量对比，回归冒烟。
 **风险**：中。可能触碰核心路径，需度量护栏。
