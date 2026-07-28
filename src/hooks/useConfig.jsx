@@ -25,7 +25,8 @@ export const useConfig = (key, defaultValue, options = {}) => {
             setPropertyState(v);
         } else {
             store.get(key).then((v) => {
-                if (v === null) {
+                // v2 plugin-store 对缺失的 key 返回 undefined（v1 为 null），两者都视为"未设置"
+                if (v === null || v === undefined) {
                     setPropertyState(defaultValue);
                     store.set(key, defaultValue);
                     store.save();
