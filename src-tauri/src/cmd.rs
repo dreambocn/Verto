@@ -214,6 +214,31 @@ pub fn font_list() -> Result<Vec<String>, Error> {
     Ok(source.all_families()?)
 }
 
+/// 打开应用的日志 / 配置目录。
+///
+/// 不能让前端直接调 opener 的 `open_path`：`opener:allow-open-path` 不带任何预置
+/// 作用域，路径需逐条配 scope 才放行，而 `opener:default` 只含 URL 相关权限。
+/// 从 Rust 侧调不走 scope 校验，且路径完全由后端算出，前端只能在固定枚举里选。
+#[tauri::command]
+pub fn open_app_dir(app_handle: tauri::AppHandle, kind: &str) -> Result<(), Error> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = match kind {
+        "log" => app_handle.path().app_log_dir()?,
+        "config" => app_handle.path().app_config_dir()?,
+        _ => return Err(Error::Error(format!("Unknown app dir: {}", kind).into())),
+    };
+    // 目录可能尚未被创建过（如还没写过日志），先建出来，否则系统会提示路径不存在
+    std::fs::create_dir_all(&dir)?;
+    let path = match dir.to_str() {
+        Some(v) => v,
+        None => return Err(Error::Error("App Dir Path Is Not Valid Utf-8".into())),
+    };
+    app_handle
+        .opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| Error::Error(Box::new(e)))
+}
+
 #[tauri::command]
 pub fn open_devtools(window: tauri::WebviewWindow) {
     if !window.is_devtools_open() {

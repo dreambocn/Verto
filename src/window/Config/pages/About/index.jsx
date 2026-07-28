@@ -1,13 +1,9 @@
-import { Divider, Button, Popover, PopoverTrigger, PopoverContent, Tooltip } from '@heroui/react';
-import { appLogDir, appConfigDir } from '@tauri-apps/api/path';
+import { Divider, Button, Popover, PopoverTrigger, PopoverContent } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/plugin-shell';
-import { BsTencentQq } from 'react-icons/bs';
-import { BsTelegram } from 'react-icons/bs';
-import { BsGithub } from 'react-icons/bs';
 import React from 'react';
 
-import { updaterWindow } from '../../../../utils/tauri-commands';
+import { openAppDir, updaterWindow } from '../../../../utils/tauri-commands';
 
 import { appVersion } from '../../../../utils/env';
 
@@ -31,7 +27,7 @@ export default function About() {
                         className='my-[5px]'
                         size='sm'
                         onPress={() => {
-                            open('https://pot-app.com');
+                            open('https://github.com/dreambocn/Verto');
                         }}
                     >
                         {t('config.about.website')}
@@ -41,7 +37,7 @@ export default function About() {
                         className='my-[5px]'
                         size='sm'
                         onPress={() => {
-                            open('https://github.com/pot-app/pot-desktop');
+                            open('https://github.com/dreambocn/Verto');
                         }}
                     >
                         {t('config.about.github')}
@@ -66,7 +62,7 @@ export default function About() {
                                     className='my-[5px]'
                                     size='sm'
                                     onPress={() => {
-                                        open('https://github.com/pot-app/pot-desktop/issues');
+                                        open('https://github.com/dreambocn/Verto/issues');
                                     }}
                                 >
                                     {t('config.about.issue')}
@@ -76,82 +72,11 @@ export default function About() {
                                     className='my-[5px]'
                                     size='sm'
                                     onPress={() => {
-                                        open('mailto:support@pot-app.com');
+                                        open('mailto:dreambocn@qq.com');
                                     }}
                                 >
                                     {t('config.about.email')}
                                 </Button>
-                            </div>
-                        </PopoverContent>
-                    </Popover>
-
-                    <Popover
-                        placement='top'
-                        offset={10}
-                    >
-                        <PopoverTrigger>
-                            <Button
-                                variant='light'
-                                className='my-[5px]'
-                                size='sm'
-                            >
-                                {t('config.about.community')}
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent>
-                            <div className='flex justify-between'>
-                                <Tooltip content={t('config.about.qq_channel')}>
-                                    <Button
-                                        isIconOnly
-                                        variant='light'
-                                        className='my-[5px]'
-                                        size='lg'
-                                        onPress={() => {
-                                            open('https://pd.qq.com/s/akns94e1r');
-                                        }}
-                                    >
-                                        <BsTencentQq />
-                                    </Button>
-                                </Tooltip>
-                                <Tooltip content={t('config.about.qq_group')}>
-                                    <Button
-                                        isIconOnly
-                                        variant='light'
-                                        className='my-[5px]'
-                                        size='lg'
-                                        onPress={() => {
-                                            open('https://pot-app.com/img/qq_group.png');
-                                        }}
-                                    >
-                                        <BsTencentQq />
-                                    </Button>
-                                </Tooltip>
-                                <Tooltip content={t('config.about.telegram')}>
-                                    <Button
-                                        isIconOnly
-                                        variant='light'
-                                        className='my-[5px]'
-                                        size='lg'
-                                        onPress={() => {
-                                            open('https://t.me/pot_app');
-                                        }}
-                                    >
-                                        <BsTelegram />
-                                    </Button>
-                                </Tooltip>
-                                <Tooltip content={t('config.about.discussion')}>
-                                    <Button
-                                        isIconOnly
-                                        variant='light'
-                                        className='my-[5px]'
-                                        size='lg'
-                                        onPress={() => {
-                                            open('https://github.com/pot-app/pot-desktop/discussions');
-                                        }}
-                                    >
-                                        <BsGithub />
-                                    </Button>
-                                </Tooltip>
                             </div>
                         </PopoverContent>
                     </Popover>
@@ -174,9 +99,8 @@ export default function About() {
                         variant='light'
                         className='my-[5px]'
                         size='sm'
-                        onPress={async () => {
-                            const dir = await appLogDir();
-                            open(dir);
+                        onPress={() => {
+                            openAppDir('log');
                         }}
                     >
                         {t('config.about.view_log')}
@@ -185,9 +109,8 @@ export default function About() {
                         variant='light'
                         className='my-[5px]'
                         size='sm'
-                        onPress={async () => {
-                            const dir = await appConfigDir();
-                            open(dir);
+                        onPress={() => {
+                            openAppDir('config');
                         }}
                     >
                         {t('config.about.view_config')}

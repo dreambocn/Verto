@@ -155,6 +155,7 @@ fn main() {
             unset_proxy,
             run_binary,
             open_devtools,
+            open_app_dir,
             register_shortcut_by_frontend,
             update_tray,
             updater_window,

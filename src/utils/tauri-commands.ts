@@ -44,6 +44,9 @@ export const registerShortcutByFrontend = (name: string, shortcut: string): Prom
 
 export const openDevtools = (): Promise<void> => invoke('open_devtools');
 
+/** 打开应用的日志 / 配置目录。路径由后端算出，避免 shell.open 的 URL-only 作用域限制。 */
+export const openAppDir = (kind: 'log' | 'config'): Promise<void> => invoke('open_app_dir', { kind });
+
 // ── 插件系统 ─────────────────────────────────────────────────
 export const installPlugin = (pathList: string[]): Promise<number> => invoke('install_plugin', { pathList });
 
