@@ -224,14 +224,9 @@
                 "feedback": "問題回饋",
                 "issue": "問題回報",
                 "email": "電子郵件",
-                "community": "社群交流",
                 "check_update": "檢查更新",
                 "view_log": "檢視記錄檔",
-                "view_config": "檢視設定",
-                "qq_channel": "QQ 頻道",
-                "qq_group": "QQ 群組",
-                "telegram": "Telegram",
-                "discussion": "Github 討論區"
+                "view_config": "檢視設定"
             }
         },
         "updater": {
