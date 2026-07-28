@@ -21,7 +21,6 @@ export default defineConfig(async () => ({
         rollupOptions: {
             input: {
                 index: resolve(__dirname, 'index.html'),
-                daemon: resolve(__dirname, 'daemon.html'),
             },
             output: {
                 // 把重量级第三方库拆成独立 vendor chunk，缩小主 chunk、提升缓存命中

@@ -16,48 +16,24 @@ use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
 // Tauri v2 的 WebviewWindow 内置 set_shadow，无需第三方 window-shadows crate。
 
-// Get daemon window instance
-fn get_daemon_window() -> WebviewWindow {
-    let app_handle = APP.get().unwrap();
-    match app_handle.get_webview_window("daemon") {
-        Some(v) => v,
-        None => {
-            warn!("Daemon window not found, create new daemon window!");
-            WebviewWindowBuilder::new(
-                app_handle,
-                "daemon",
-                WebviewUrl::App("daemon.html".into()),
-            )
-            .title("Daemon")
-            .additional_browser_args("--disable-web-security")
-            .visible(false)
-            .build()
-            .unwrap()
-        }
-    }
-}
-
 // Get monitor where the mouse is currently located
+//
+// Tauri v2 的 AppHandle 直接提供 monitor 查询（v1 时代只能挂在 Window 上，
+// 因此曾靠一个常驻的空白 daemon 窗口来查询），无需任何窗口实例。
 fn get_current_monitor(x: i32, y: i32) -> Monitor {
     info!("Mouse position: {}, {}", x, y);
-    let daemon_window = get_daemon_window();
-    let monitors = daemon_window.available_monitors().unwrap();
+    let app_handle = APP.get().unwrap();
 
-    for m in monitors {
-        let size = m.size();
-        let position = m.position();
-
-        if x >= position.x
-            && x <= (position.x + size.width as i32)
-            && y >= position.y
-            && y <= (position.y + size.height as i32)
-        {
+    match app_handle.monitor_from_point(x as f64, y as f64) {
+        Ok(Some(m)) => {
             info!("Current Monitor: {:?}", m);
-            return m;
+            m
+        }
+        _ => {
+            warn!("Current Monitor not found, using primary monitor");
+            app_handle.primary_monitor().unwrap().unwrap()
         }
     }
-    warn!("Current Monitor not found, using primary monitor");
-    daemon_window.primary_monitor().unwrap().unwrap()
 }
 
 // Creating a window on the mouse monitor

@@ -73,15 +73,6 @@
       "devCsp": "default-src * data: ; img-src * 'self' asset: https: data: ; style-src * 'unsafe-inline'; worker-src 'self' blob: ; script-src * 'unsafe-eval';",
       "csp": "default-src * data: ; img-src * 'self' asset: https: data: ; style-src * 'unsafe-inline'; worker-src 'self' blob: ; script-src * 'unsafe-eval';; connect-src ipc: http://ipc.localhost"
     },
-    "windows": [
-      {
-        "title": "Daemon",
-        "label": "daemon",
-        "visible": false,
-        "url": "daemon.html",
-        "additionalBrowserArgs": "--disable-web-security",
-        "useHttpsScheme": true
-      }
-    ]
+    "windows": []
   }
 }
