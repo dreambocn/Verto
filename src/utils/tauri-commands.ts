@@ -80,3 +80,22 @@ export const local = (operate: BackupOperate, path: string): Promise<string> => 
 
 export const aliyun = (operate: BackupOperate, path: string, url: string): Promise<string> =>
     invoke('aliyun', { operate, path, url });
+
+// ── 老用户（pot-app）迁移 ────────────────────────────────────
+/** 字段名与 Rust 侧 `LegacyDetection` 一致（Tauri 按结构体字段原样序列化，故为 snake_case）。 */
+export interface LegacyDetection {
+    local_available: boolean;
+    has_history: boolean;
+    plugin_count: number;
+    webdav_available: boolean;
+    webdav_url: string;
+    /** 本次启动是否首启（store 为空）。只有首启才自动弹迁移窗，手动入口不受限。 */
+    first_run: boolean;
+}
+
+export type MigrationSource = 'local' | 'webdav';
+
+export const detectLegacy = (): Promise<LegacyDetection> => invoke('detect_legacy');
+
+/** 成功时后端会直接重启应用，因此这个 Promise 只在失败时 reject，成功不会 resolve。 */
+export const migrateLegacy = (sources: MigrationSource[]): Promise<void> => invoke('migrate_legacy', { sources });

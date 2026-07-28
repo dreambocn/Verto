@@ -194,7 +194,27 @@
                 "list": "备份列表",
                 "load_success": "载入备份成功",
                 "backup_success": "备份成功",
-                "empty": "您还没有备份"
+                "empty": "您还没有备份",
+                "config_file": "配置文件",
+                "export_to_file": "导出到文件",
+                "import_from_file": "从文件导入",
+                "migration": {
+                    "label": "老版本数据",
+                    "entry": "从 pot-app 迁移",
+                    "title": "检测到 pot-app 的旧数据",
+                    "description": "Verto 是 pot-app 的延续，配置格式完全兼容。选择要迁移的数据，迁移完成后应用会自动重启。原 pot-app 数据不会被删除。",
+                    "local": "本地配置",
+                    "webdav": "WebDav 云端备份",
+                    "history": "历史记录",
+                    "plugins": "{{num}} 个插件",
+                    "not_found": "没有检测到可迁移的数据",
+                    "no_source": "请至少选择一项要迁移的数据",
+                    "migrating": "正在迁移，完成后将自动重启…",
+                    "skip": "跳过",
+                    "confirm": "开始迁移",
+                    "overwrite_warning": "迁移会覆盖 Verto 当前的配置、历史记录和插件，且无法撤销。确认继续？",
+                    "overwrite_confirm": "确认覆盖并迁移"
+                }
             },
             "about": {
                 "label": "关于应用",

@@ -7,6 +7,65 @@ use walkdir::WalkDir;
 use zip::read::ZipArchive;
 use zip::write::SimpleFileOptions;
 
+/// Verto 自己的 WebDav 备份文件夹（老版本 pot-app 用的是 `pot-app`，迁移时按参数传入）
+pub const WEBDAV_FOLDER: &str = "verto";
+
+/// 连接 `{url}/{folder}`，列出其中的 zip 备份并返回最新一个的文件名。
+/// 供老用户迁移复用（folder 可指向旧版 `pot-app` 文件夹）。
+pub async fn webdav_latest_zip(
+    url: &str,
+    username: &str,
+    password: &str,
+    folder: &str,
+) -> Result<Option<String>, Error> {
+    let client = ClientBuilder::new()
+        .set_host(format!("{}/{}", url.trim_end_matches("/"), folder))
+        .set_auth(Auth::Basic(username.to_string(), password.to_string()))
+        .build()?;
+    let entities = client.list("/", Depth::Number(1)).await?;
+    let latest = entities
+        .into_iter()
+        .filter_map(|entity| match entity {
+            reqwest_dav::list_cmd::ListEntity::File(file) => Some(file),
+            _ => None,
+        })
+        .filter(|file| file.href.ends_with(".zip"))
+        .max_by_key(|file| file.last_modified)
+        .and_then(|file| {
+            file.href
+                .rsplit('/')
+                .next()
+                .map(|name| name.to_string())
+        });
+    Ok(latest)
+}
+
+/// 从 `{url}/{folder}/{name}` 下载备份 zip 并解压到 `config_dir_path`。
+/// `folder` 作为参数，让 Verto 的恢复（`verto`）与老用户迁移（`pot-app`）共用同一段逻辑。
+pub async fn restore_from_webdav(
+    url: &str,
+    username: &str,
+    password: &str,
+    folder: &str,
+    name: &str,
+    config_dir_path: &std::path::Path,
+) -> Result<(), Error> {
+    let client = ClientBuilder::new()
+        .set_host(format!("{}/{}", url.trim_end_matches("/"), folder))
+        .set_auth(Auth::Basic(username.to_string(), password.to_string()))
+        .build()?;
+    let res = client.get(&format!("/{}", name)).await?;
+    let data = res.bytes().await?;
+    let zip_path = config_dir_path.join("archive.zip");
+
+    let mut zip_file = std::fs::File::create(&zip_path)?;
+    zip_file.write_all(&data)?;
+    let mut zip_file = std::fs::File::open(&zip_path)?;
+    let mut zip = ZipArchive::new(&mut zip_file)?;
+    zip.extract(config_dir_path)?;
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub async fn webdav(
     operate: &str,
@@ -20,10 +79,17 @@ pub async fn webdav(
         .set_host(url.clone())
         .set_auth(Auth::Basic(username.clone(), password.clone()))
         .build()?;
-    client.mkcol("/verto").await.unwrap_or_default();
+    client
+        .mkcol(&format!("/{}", WEBDAV_FOLDER))
+        .await
+        .unwrap_or_default();
     let client = ClientBuilder::new()
-        .set_host(format!("{}/verto", url.trim_end_matches("/")))
-        .set_auth(Auth::Basic(username, password))
+        .set_host(format!(
+            "{}/{}",
+            url.trim_end_matches("/"),
+            WEBDAV_FOLDER
+        ))
+        .set_auth(Auth::Basic(username.clone(), password.clone()))
         .build()?;
     match operate {
         "list" => {
@@ -32,17 +98,17 @@ pub async fn webdav(
             Ok(result)
         }
         "get" => {
-            let res = client.get(&format!("/{}", name.unwrap())).await?;
-            let data = res.bytes().await?;
             let mut config_dir_path = config_dir().unwrap();
             config_dir_path = config_dir_path.join("com.verto.desktop");
-            let zip_path = config_dir_path.join("archive.zip");
-
-            let mut zip_file = std::fs::File::create(&zip_path)?;
-            zip_file.write_all(&data)?;
-            let mut zip_file = std::fs::File::open(&zip_path)?;
-            let mut zip = ZipArchive::new(&mut zip_file)?;
-            zip.extract(config_dir_path)?;
+            restore_from_webdav(
+                &url,
+                &username,
+                &password,
+                WEBDAV_FOLDER,
+                &name.unwrap(),
+                &config_dir_path,
+            )
+            .await?;
             Ok("".to_string())
         }
         "put" => {

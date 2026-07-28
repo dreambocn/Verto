@@ -1,7 +1,8 @@
 ---
 title: PLAN — 老用户迁移 + 备份导入导出增强
-status: design-approved
+status: implemented
 created: 2026-07-28
+implemented: 2026-07-28
 note: 备份导入导出已存在（藏在备份类型=local），本计划核心是首启老用户迁移。配置键与 pot-app 一致，迁移可裸拷贝。
 ---
 
@@ -112,8 +113,53 @@ Backup 页 `index.jsx` 底部加「从 pot-app 迁移」按钮，复用 Migratio
 8. 冒烟: pnpm tauri dev 走完首启迁移全流程
 ```
 
-## 待确认
+## 待确认（已定）
 
-1. **导入导出 UX 增强**：功能已存在（藏在备份类型=local）。是否额外做独立「配置文件 导入/导出」卡片？（仅前端小改）
-2. **local + webdav 同时迁移覆盖顺序**：默认「先本地铺底、云端最新覆盖」。
+1. **导入导出 UX 增强**：✅ 做。备份页新增独立「配置文件」卡片（导出到文件 / 从文件导入），复用已有 `local` put/get，不改后端。
+2. **local + webdav 同时迁移覆盖顺序**：先本地铺底、云端最新覆盖。
 3. 已按要求把本计划落盘 `docs/PLAN-legacy-migration.md`。
+
+## 执行结果（2026-07-28）
+
+### 落地文件
+
+| 文件 | 变更 |
+|---|---|
+| `src-tauri/src/migrate.rs` | 新增。`detect_legacy` / `migrate_legacy` + 8 个单元测试 |
+| `src-tauri/src/backup.rs` | 抽出 `webdav_latest_zip` / `restore_from_webdav(folder 作参数)`，`webdav` 命令 get 分支改为复用；`verto` 文件夹名提为 `WEBDAV_FOLDER` 常量 |
+| `src-tauri/src/main.rs` | 注册 `detect_legacy` / `migrate_legacy`；setup 里记录首启状态 |
+| `src/utils/tauri-commands.ts` | 加 `detectLegacy` / `migrateLegacy` / `LegacyDetection` 类型 |
+| `src/window/Config/pages/Backup/MigrationModal/index.jsx` | 新增迁移弹窗（首启 + 手动两种模式） |
+| `src/window/Config/index.jsx` | 首启触发点 |
+| `src/window/Config/pages/Backup/index.jsx` | 新增「配置文件」卡片 + 手动迁移入口 |
+| `src/i18n/locales/{zh_CN,zh_TW,en_US}.json` | 迁移与导入导出文案 |
+
+### 相对设计的三处修正（实施中发现）
+
+1. **首启门禁必须来自后端**：原设计让前端判 store 是否为空，但 Config 窗口挂载时 `useConfig` 会立刻写默认值，判定必然失效——已有数据的 Verto 用户也会被弹窗，误点即覆盖。改为 `main.rs` setup 阶段（前端写入之前）采集 `is_first_run()` 存进 `FIRST_RUN`，随 `detect_legacy` 回传 `first_run` 字段；非首启不自动弹，只能走手动入口（带二次确认）。
+2. **迁移标记要写进 config.json，不能只留内存 store**：迁移会覆盖 `config.json`，标记若只在 store 内存里会被冲掉，重启后又弹一次。`migrate_legacy` 末尾把 `migration_prompted=true` 注入迁移后的 `config.json`。
+3. **重启前必须 reload store**：`tauri-plugin-store` 在 `RunEvent::Exit` 会把内存内容整体写回磁盘，若不先 `reload()`，刚拷过去的 `config.json` 会被迁移前的内存 store 覆盖。已在 `app.restart()` 前 reload。
+
+> 另：`AppHandle::restart()` 从工作线程触发会走 `ExitRequested`，但 `prevent_exit()` 对 `RESTART_EXIT_CODE` 是 no-op，故 `main.rs` 现有的 `api.prevent_exit()` 不会阻断重启，无需改动。
+
+### 验证状态
+
+| 项 | 状态 |
+|---|---|
+| `cargo check` / `cargo test`（11 passed） | ✅ 探测、拷贝语义、缺 history/plugins 降级、缺旧 config 报错、标记注入（含损坏 config 兜底）均由临时目录单测覆盖 |
+| `pnpm typecheck` / `eslint` / `prettier` / `vitest` / `pnpm build` | ✅ 全通过，无新增 error |
+| WebDav 迁移分支（`/pot-app` 拉最新 zip） | ⏳ 需真实 WebDav 服务器，未实测 |
+| 重启生效、首启弹窗、手动入口、导入导出按钮 | ⏳ 需 GUI 冒烟，见下 |
+
+### 待人工冒烟（`pnpm tauri dev`）
+
+本机 `com.pot-app.desktop` 与 `com.verto.desktop` 都是真实数据，跑迁移会覆盖现有 Verto 配置，故未在本机执行。建议冒烟方式：
+
+1. 备份现有 `~/Library/Application Support/com.verto.desktop`。
+2. 清空该目录制造首启 → 启动应该自动弹迁移窗，勾选项应显示 `config.json · 历史记录`。
+3. 点「开始迁移」→ toast 提示后自动重启，重启后旧配置生效且不再弹窗。
+4. 备份页验证「导出到文件 / 从文件导入」与「从 pot-app 迁移」手动入口（后者需二次确认）。
+
+> ⚠️ **dev 模式下迁移后必然白屏，不是 bug**：`app.restart()` 先 spawn 新进程再退出旧进程，`pnpm tauri dev` 的 CLI 一看到 app 退出就把 Vite 和自己一起关了，新进程连不上 `devUrl: http://localhost:1420` → 白屏 + `Failed to load resource: Could not connect to the server`。此时迁移其实已成功（查 `config.json` 键数与 `migration_prompted`）。
+> 处理：`kill <verto pid>` 后重新 `pnpm tauri dev`。release 构建前端走 asset 协议、不依赖 dev server，重启后正常。
+> 2026-07-28 实测确认：迁移后 config.json 66 键（pot-app 65 + `migration_prompted`）、`history.db` 完整，仅白屏为 dev 假象。

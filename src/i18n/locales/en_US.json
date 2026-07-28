@@ -194,7 +194,27 @@
                 "list": "Backup List",
                 "load_success": "Load Backup Success",
                 "backup_success": "Backup Success",
-                "empty": "You have not backed up yet"
+                "empty": "You have not backed up yet",
+                "config_file": "Config File",
+                "export_to_file": "Export to File",
+                "import_from_file": "Import from File",
+                "migration": {
+                    "label": "Legacy Data",
+                    "entry": "Migrate from pot-app",
+                    "title": "Legacy pot-app data detected",
+                    "description": "Verto is the continuation of pot-app and its config format is fully compatible. Choose what to migrate; the app will restart once it is done. Your original pot-app data will not be deleted.",
+                    "local": "Local Config",
+                    "webdav": "WebDav Backup",
+                    "history": "History",
+                    "plugins": "{{num}} plugin(s)",
+                    "not_found": "No migratable data detected",
+                    "no_source": "Please select at least one item to migrate",
+                    "migrating": "Migrating, the app will restart when finished…",
+                    "skip": "Skip",
+                    "confirm": "Migrate",
+                    "overwrite_warning": "Migration overwrites the current Verto config, history and plugins. This cannot be undone. Continue?",
+                    "overwrite_confirm": "Overwrite and Migrate"
+                }
             },
             "about": {
                 "label": "About",

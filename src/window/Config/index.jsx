@@ -4,16 +4,20 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { Card, Divider } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
 
+import MigrationModal from './pages/Backup/MigrationModal';
+import { detectLegacy } from '../../utils/tauri-commands';
 import WindowControl from '../../components/WindowControl';
 import SideBar from './components/SideBar';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
+import { store } from '../../utils/store';
 import routes from './routes';
 import './style.css';
-const appWindow = getCurrentWebviewWindow()
+const appWindow = getCurrentWebviewWindow();
 
 export default function Config() {
     const [transparent] = useConfig('transparent', true);
+    const [migrationOpen, setMigrationOpen] = useState(false);
     const { t } = useTranslation();
     const location = useLocation();
     const page = useRoutes(routes);
@@ -22,6 +26,23 @@ export default function Config() {
         if (appWindow.label === 'config') {
             appWindow.show();
         }
+    }, []);
+
+    // 老用户首启迁移：仅首启（配置为空）且未打扰过、且存在 pot-app 旧数据时弹一次迁移窗。
+    // 非首启不自动弹，避免覆盖已有 Verto 数据；这种情况走备份页的手动入口。
+    useEffect(() => {
+        if (appWindow.label !== 'config') return;
+        (async () => {
+            try {
+                if (await store.get('migration_prompted')) return;
+                const detection = await detectLegacy();
+                if (detection.first_run && (detection.local_available || detection.webdav_available)) {
+                    setMigrationOpen(true);
+                }
+            } catch (e) {
+                console.error('detect legacy config failed:', e);
+            }
+        })();
     }, []);
 
     return (
@@ -43,7 +64,7 @@ export default function Config() {
                 <div className='p-[5px]'>
                     <div data-tauri-drag-region='true'>
                         <img
-                            alt='pot logo'
+                            alt='verto logo'
                             src='icon.svg'
                             className='h-[60px] w-[60px] m-auto mb-[30px]'
                             draggable={false}
@@ -77,6 +98,10 @@ export default function Config() {
                     {page}
                 </div>
             </div>
+            <MigrationModal
+                isOpen={migrationOpen}
+                onOpenChange={setMigrationOpen}
+            />
         </>
     );
 }

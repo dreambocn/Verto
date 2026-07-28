@@ -16,6 +16,7 @@ import React, { useEffect, useState } from 'react';
 
 import { useConfig, useToastStyle } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
+import MigrationModal from './MigrationModal';
 import * as webdav from './utils/webdav';
 import WebDavModal from './WebDavModal';
 import AliyunModal from './AliyunModal';
@@ -43,6 +44,7 @@ export default function Backup() {
         onOpen: onAliyunListOpen,
         onOpenChange: onAliyunListOpenChange,
     } = useDisclosure();
+    const { isOpen: isMigrationOpen, onOpen: onMigrationOpen, onOpenChange: onMigrationOpenChange } = useDisclosure();
     const [uploading, setUploading] = useState(false);
     const toastStyle = useToastStyle();
     const { t } = useTranslation();
@@ -114,6 +116,28 @@ export default function Backup() {
         }
     };
 
+    const onExportFile = () => {
+        local.backup().then(
+            () => {
+                toast.success(t('config.backup.backup_success'), { style: toastStyle });
+            },
+            (e) => {
+                toast.error(e.toString(), { style: toastStyle });
+            }
+        );
+    };
+
+    const onImportFile = () => {
+        local.get().then(
+            () => {
+                toast.success(t('config.backup.load_success'), { style: toastStyle });
+            },
+            (e) => {
+                toast.error(e.toString(), { style: toastStyle });
+            }
+        );
+    };
+
     const pollingStatus = async (sid) => {
         refreshTimer = setInterval(async () => {
             try {
@@ -179,139 +203,177 @@ export default function Backup() {
     }, [backupType]);
 
     return (
-        <Card className='mb-[10px]'>
-            <Toaster />
-            <CardBody>
-                <div className='config-item'>
-                    <h3 className='my-auto'>{t('config.backup.type')}</h3>
-                    {backupType !== null && (
-                        <Dropdown>
-                            <DropdownTrigger>
-                                <Button variant='bordered'>{t(`config.backup.${backupType}`)}</Button>
-                            </DropdownTrigger>
-                            <DropdownMenu
-                                aria-label='backup type'
-                                onAction={(key) => {
-                                    setBackupType(key);
-                                }}
-                            >
-                                <DropdownItem key='webdav'>{t('config.backup.webdav')}</DropdownItem>
-                                <DropdownItem key='aliyun'>{t('config.backup.aliyun')}</DropdownItem>
-                                <DropdownItem key='local'>{t('config.backup.local')}</DropdownItem>
-                            </DropdownMenu>
-                        </Dropdown>
-                    )}
-                </div>
-                <div className={backupType !== 'webdav' ? 'hidden' : ''}>
+        <>
+            <Card className='mb-[10px]'>
+                <Toaster />
+                <CardBody>
                     <div className='config-item'>
-                        <h3 className='my-auto'>{t('config.backup.webdav_url')}</h3>
-                        {davUrl !== null && (
-                            <Input
-                                variant='bordered'
-                                value={davUrl}
-                                label={t('config.backup.webdav_url')}
-                                onValueChange={(v) => {
-                                    setDavUrl(v);
-                                }}
-                                className='max-w-[300px]'
-                            />
-                        )}
-                    </div>
-                    <div className='config-item'>
-                        <h3 className='my-auto'>{t('config.backup.username')}</h3>
-                        {davUserName !== null && (
-                            <Input
-                                variant='bordered'
-                                value={davUserName}
-                                label={t('config.backup.username')}
-                                onValueChange={(v) => {
-                                    setDavUserName(v);
-                                }}
-                                className='max-w-[300px]'
-                            />
-                        )}
-                    </div>
-                    <div className='config-item'>
-                        <h3 className='my-auto'>{t('config.backup.password')}</h3>
-                        {davPassword !== null && (
-                            <Input
-                                type='password'
-                                variant='bordered'
-                                value={davPassword}
-                                label={t('config.backup.password')}
-                                onValueChange={(v) => {
-                                    setDavPassword(v);
-                                }}
-                                className='max-w-[300px]'
-                            />
-                        )}
-                    </div>
-                </div>
-                <div className={`flex justify-center ${backupType !== 'aliyun' ? 'hidden' : ''}`}>
-                    <img
-                        src={aliyunQrCodeUrl}
-                        className={`h-[200px] mb-2 ${aliyunQrCodeUrl === '' ? 'hidden' : ''}`}
-                    />
-                </div>
-                <div className={`config-item ${backupType !== 'aliyun' ? 'hidden' : ''}`}>
-                    {aliyunUserInfo !== null && (
-                        <>
-                            <h3 className='my-auto'>{t('config.backup.username')}</h3>
-
-                            <Tooltip
-                                content={t('config.backup.logout')}
-                                placement='bottom-end'
-                            >
-                                <Button
-                                    variant='light'
-                                    onClick={() => {
-                                        setAliyunAccessToken('');
-                                        // setAliyunRefreshToken('');
-                                        setAliyunUserInfo(null);
-                                        refreshQrCode();
+                        <h3 className='my-auto'>{t('config.backup.type')}</h3>
+                        {backupType !== null && (
+                            <Dropdown>
+                                <DropdownTrigger>
+                                    <Button variant='bordered'>{t(`config.backup.${backupType}`)}</Button>
+                                </DropdownTrigger>
+                                <DropdownMenu
+                                    aria-label='backup type'
+                                    onAction={(key) => {
+                                        setBackupType(key);
                                     }}
                                 >
-                                    <Avatar
-                                        src={aliyunUserInfo.avatar}
-                                        size='sm'
-                                    />
-                                    <h3 className='my-auto'>{aliyunUserInfo.name}</h3>
-                                </Button>
-                            </Tooltip>
-                        </>
-                    )}
-                </div>
-                <div className='flex justify-around'>
-                    <Button
-                        color='success'
-                        variant='flat'
-                        isLoading={uploading}
-                        onPress={onBackup}
-                    >
-                        {t('config.backup.backup')}
-                    </Button>
-                    <Button
-                        color='secondary'
-                        variant='flat'
-                        onPress={onBackupListOpen}
-                    >
-                        {t('config.backup.restore')}
-                    </Button>
-                </div>
-            </CardBody>
-            <WebDavModal
-                isOpen={isWebDavListOpen}
-                onOpenChange={onWebDavListOpenChange}
-                url={davUrl}
-                username={davUserName}
-                password={davPassword}
-            />
-            <AliyunModal
-                isOpen={isAliyunListOpen}
-                onOpenChange={onAliyunListOpenChange}
-                accessToken={aliyunAccessToken}
-                // refreshToken={aliyunRefreshToken}
-            />
-        </Card>
+                                    <DropdownItem key='webdav'>{t('config.backup.webdav')}</DropdownItem>
+                                    <DropdownItem key='aliyun'>{t('config.backup.aliyun')}</DropdownItem>
+                                    <DropdownItem key='local'>{t('config.backup.local')}</DropdownItem>
+                                </DropdownMenu>
+                            </Dropdown>
+                        )}
+                    </div>
+                    <div className={backupType !== 'webdav' ? 'hidden' : ''}>
+                        <div className='config-item'>
+                            <h3 className='my-auto'>{t('config.backup.webdav_url')}</h3>
+                            {davUrl !== null && (
+                                <Input
+                                    variant='bordered'
+                                    value={davUrl}
+                                    label={t('config.backup.webdav_url')}
+                                    onValueChange={(v) => {
+                                        setDavUrl(v);
+                                    }}
+                                    className='max-w-[300px]'
+                                />
+                            )}
+                        </div>
+                        <div className='config-item'>
+                            <h3 className='my-auto'>{t('config.backup.username')}</h3>
+                            {davUserName !== null && (
+                                <Input
+                                    variant='bordered'
+                                    value={davUserName}
+                                    label={t('config.backup.username')}
+                                    onValueChange={(v) => {
+                                        setDavUserName(v);
+                                    }}
+                                    className='max-w-[300px]'
+                                />
+                            )}
+                        </div>
+                        <div className='config-item'>
+                            <h3 className='my-auto'>{t('config.backup.password')}</h3>
+                            {davPassword !== null && (
+                                <Input
+                                    type='password'
+                                    variant='bordered'
+                                    value={davPassword}
+                                    label={t('config.backup.password')}
+                                    onValueChange={(v) => {
+                                        setDavPassword(v);
+                                    }}
+                                    className='max-w-[300px]'
+                                />
+                            )}
+                        </div>
+                    </div>
+                    <div className={`flex justify-center ${backupType !== 'aliyun' ? 'hidden' : ''}`}>
+                        <img
+                            src={aliyunQrCodeUrl}
+                            className={`h-[200px] mb-2 ${aliyunQrCodeUrl === '' ? 'hidden' : ''}`}
+                        />
+                    </div>
+                    <div className={`config-item ${backupType !== 'aliyun' ? 'hidden' : ''}`}>
+                        {aliyunUserInfo !== null && (
+                            <>
+                                <h3 className='my-auto'>{t('config.backup.username')}</h3>
+
+                                <Tooltip
+                                    content={t('config.backup.logout')}
+                                    placement='bottom-end'
+                                >
+                                    <Button
+                                        variant='light'
+                                        onClick={() => {
+                                            setAliyunAccessToken('');
+                                            // setAliyunRefreshToken('');
+                                            setAliyunUserInfo(null);
+                                            refreshQrCode();
+                                        }}
+                                    >
+                                        <Avatar
+                                            src={aliyunUserInfo.avatar}
+                                            size='sm'
+                                        />
+                                        <h3 className='my-auto'>{aliyunUserInfo.name}</h3>
+                                    </Button>
+                                </Tooltip>
+                            </>
+                        )}
+                    </div>
+                    <div className='flex justify-around'>
+                        <Button
+                            color='success'
+                            variant='flat'
+                            isLoading={uploading}
+                            onPress={onBackup}
+                        >
+                            {t('config.backup.backup')}
+                        </Button>
+                        <Button
+                            color='secondary'
+                            variant='flat'
+                            onPress={onBackupListOpen}
+                        >
+                            {t('config.backup.restore')}
+                        </Button>
+                    </div>
+                </CardBody>
+                <WebDavModal
+                    isOpen={isWebDavListOpen}
+                    onOpenChange={onWebDavListOpenChange}
+                    url={davUrl}
+                    username={davUserName}
+                    password={davPassword}
+                />
+                <AliyunModal
+                    isOpen={isAliyunListOpen}
+                    onOpenChange={onAliyunListOpenChange}
+                    accessToken={aliyunAccessToken}
+                    // refreshToken={aliyunRefreshToken}
+                />
+            </Card>
+            <Card className='mb-[10px]'>
+                <CardBody>
+                    <div className='config-item'>
+                        <h3 className='my-auto'>{t('config.backup.config_file')}</h3>
+                        <div className='flex gap-[8px]'>
+                            <Button
+                                variant='flat'
+                                onPress={onExportFile}
+                            >
+                                {t('config.backup.export_to_file')}
+                            </Button>
+                            <Button
+                                variant='flat'
+                                onPress={onImportFile}
+                            >
+                                {t('config.backup.import_from_file')}
+                            </Button>
+                        </div>
+                    </div>
+                    <div className='config-item'>
+                        <h3 className='my-auto'>{t('config.backup.migration.label')}</h3>
+                        <Button
+                            color='warning'
+                            variant='flat'
+                            onPress={onMigrationOpen}
+                        >
+                            {t('config.backup.migration.entry')}
+                        </Button>
+                    </div>
+                </CardBody>
+                <MigrationModal
+                    isOpen={isMigrationOpen}
+                    onOpenChange={onMigrationOpenChange}
+                    manual
+                />
+            </Card>
+        </>
     );
 }

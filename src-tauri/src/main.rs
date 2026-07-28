@@ -8,6 +8,7 @@ mod config;
 mod error;
 mod hotkey;
 mod lang_detect;
+mod migrate;
 mod screenshot;
 mod server;
 mod system_ocr;
@@ -22,6 +23,7 @@ use config::*;
 use hotkey::*;
 use lang_detect::*;
 use log::info;
+use migrate::*;
 use once_cell::sync::OnceCell;
 use screenshot::screenshot;
 use server::*;
@@ -92,7 +94,10 @@ fn main() {
             info!("Init Config Store");
             init_config(app);
             // Check First Run
-            if is_first_run() {
+            // 必须在前端写入默认配置之前记录，老用户迁移弹窗只在首启时自动触发
+            let first_run = is_first_run();
+            set_first_run(first_run);
+            if first_run {
                 // Open Config Window
                 info!("First Run, opening config window");
                 config_window();
@@ -165,7 +170,9 @@ fn main() {
             local,
             install_plugin,
             font_list,
-            aliyun
+            aliyun,
+            detect_legacy,
+            migrate_legacy
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
