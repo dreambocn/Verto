@@ -22,3 +22,6 @@ dist-ssr
 *.sw?
 .cargo/
 src-tauri/gen/
+
+# AI 协作规则（个人工作流偏好，不入库）
+CLAUDE.md
