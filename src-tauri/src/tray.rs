@@ -27,6 +27,9 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .icon(icon)
         // macOS 菜单栏按模板（单色）渲染
         .icon_as_template(cfg!(target_os = "macos"))
+        // Windows 左键留给 on_tray_click（配置的点击动作）；macOS/Linux 保持左键弹菜单的平台惯例。
+        // v2 tray-icon 默认左键即弹菜单，会导致 Windows 左键同时弹菜单 + 触发点击动作。
+        .show_menu_on_left_click(cfg!(not(target_os = "windows")))
         .menu(&menu)
         .on_menu_event(|app, event| tray_event_handler(app, event.id().as_ref()))
         .on_tray_icon_event(|_tray, _event| {

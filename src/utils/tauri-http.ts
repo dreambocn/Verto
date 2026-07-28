@@ -101,7 +101,26 @@ export async function fetch<T = any>(input: string, options: FetchOptions = {}):
         } else if (b.kind === 'text') {
             body = b.payload;
         } else {
-            body = buildFormData(b.payload); // multipart，boundary 由运行时自动设置
+            // v1 Body.form 语义：Content-Type 显式为 multipart/form-data 时走 multipart，
+            // 否则按 application/x-www-form-urlencoded 编码（与 v1 @tauri-apps/api/http 一致）。
+            const ctKey = Object.keys(headers).find((k) => k.toLowerCase() === 'content-type');
+            const ct = ctKey ? String(headers[ctKey]).toLowerCase() : '';
+            const hasFilePart = Object.values(b.payload as Record<string, any>).some(
+                (v) => v && typeof v === 'object' && 'file' in v
+            );
+            if (ct.includes('multipart/form-data') || (!ct.includes('x-www-form-urlencoded') && hasFilePart)) {
+                body = buildFormData(b.payload);
+                // 调用方声明的 multipart Content-Type 缺 boundary，删除后交由运行时按 FormData 自动补带 boundary 的头
+                if (ctKey) delete headers[ctKey];
+            } else {
+                // 纯文本表单：url-encode（值统一转字符串），匹配声明的 x-www-form-urlencoded
+                const params = new URLSearchParams();
+                for (const [k, v] of Object.entries(b.payload as Record<string, any>)) {
+                    params.append(k, typeof v === 'string' ? v : String(v));
+                }
+                body = params.toString();
+                if (!ctKey) headers['Content-Type'] = 'application/x-www-form-urlencoded';
+            }
         }
     } else if (b !== undefined && b !== null) {
         body = b as BodyInit;

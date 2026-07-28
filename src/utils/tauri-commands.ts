@@ -3,10 +3,9 @@
  *
  * 目的：
  * 1. 为所有 20 个 `#[tauri::command]` 提供参数/返回值类型，把"运行时才炸"变成"编译期拦截"。
- * 2. 收敛 `invoke` 的导入——全库只有这里 import 底层 invoke。Phase 3 迁移到 Tauri v2 时，
- *    只需把下面这一行从 `@tauri-apps/api/tauri` 改成 `@tauri-apps/api/core`。
+ * 2. 收敛 `invoke` 的导入——全库只有这里 import 底层 invoke（已迁移到 Tauri v2 的 `@tauri-apps/api/core`）。
  *
- * 约定：Tauri v1 自动把 JS 侧 camelCase 参数键映射到 Rust 侧 snake_case，故此处统一用 camelCase。
+ * 约定：Tauri 自动把 JS 侧 camelCase 参数键映射到 Rust 侧 snake_case，故此处统一用 camelCase。
  */
 import { invoke } from '@tauri-apps/api/core';
 
