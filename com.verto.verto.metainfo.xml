@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-    <id>com.pot_app.pot</id>
-    <name>Pot</name>
+    <id>com.verto.verto</id>
+    <name>Verto</name>
     <summary>A text translation and OCR app</summary>
     <summary xml:lang="zh-Hans">一款跨平台的划词翻译和文字识别软件</summary>
-    <developer id="com.pot_app">
+    <developer id="com.verto">
         <name>Pylogmon</name>
     </developer>
     <url type="homepage">https://pot-app.com/</url>
@@ -37,7 +37,7 @@
             <li xml:lang="zh-Hans">多语言支持</li>
         </ul>
     </description>
-    <launchable type="desktop-id">com.pot_app.pot.desktop</launchable>
+    <launchable type="desktop-id">com.verto.verto.desktop</launchable>
     <screenshots>
         <screenshot type="default">
             <image>https://github.com/pot-app/pot-desktop/raw/2.7.10/asset/1.png</image>

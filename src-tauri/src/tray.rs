@@ -102,7 +102,7 @@ pub fn update_tray(app_handle: tauri::AppHandle, mut language: String, mut copy_
     if let Some(tray) = app_handle.tray_by_id("main") {
         tray.set_menu(Some(menu)).unwrap();
         #[cfg(not(target_os = "linux"))]
-        tray.set_tooltip(Some(format!("pot {}", app_handle.package_info().version)))
+        tray.set_tooltip(Some(format!("Verto {}", app_handle.package_info().version)))
             .unwrap();
     }
 }

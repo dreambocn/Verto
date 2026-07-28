@@ -18,7 +18,7 @@
       "signingIdentity": null
     },
     "longDescription": "A cross-platform text translation and ocr software",
-    "shortDescription": "Pot App",
+    "shortDescription": "Verto",
     "externalBin": [],
     "resources": [],
     "icon": [
@@ -48,10 +48,10 @@
     },
     "createUpdaterArtifacts": "v1Compatible"
   },
-  "productName": "pot",
-  "mainBinaryName": "pot",
+  "productName": "Verto",
+  "mainBinaryName": "verto",
   "version": "3.0.7",
-  "identifier": "com.pot-app.desktop",
+  "identifier": "com.verto.desktop",
   "plugins": {
     "updater": {
       "endpoints": [

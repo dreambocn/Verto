@@ -1,12 +1,12 @@
 ---
-title: neo-pot 重构路线图
+title: Verto 重构路线图
 status: draft
 owner: mengze.song@tuya.com
 created: 2026-07-27
 scope: 重构 / 依赖升级 / 性能优化 / TypeScript 工程底座 / Tauri v1→v2 迁移 / AI 产品能力底座
 ---
 
-# neo-pot 重构路线图（Roadmap）
+# Verto 重构路线图（Roadmap）
 
 > 本文是**方案文档**，不是实施。经确认后按阶段推进，每阶段单独出 PLAN + 单独验证 + 单独提交（本地）。
 > 目标（用户已确认）：**工程底座 + AI 产品能力都要**、**Tauri v2 迁移作为核心目标**。
