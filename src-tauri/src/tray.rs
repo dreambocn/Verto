@@ -192,10 +192,10 @@ fn on_check_update_click() {
     updater_window();
 }
 fn on_view_log_click(app: &AppHandle) {
-    use tauri_plugin_shell::ShellExt;
+    use tauri_plugin_opener::OpenerExt;
     let log_path = app.path().app_log_dir().unwrap();
-    app.shell()
-        .open(log_path.to_str().unwrap(), None)
+    app.opener()
+        .open_path(log_path.to_str().unwrap(), None::<&str>)
         .unwrap();
 }
 fn on_restart_click(app: &AppHandle) {
