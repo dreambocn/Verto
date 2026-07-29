@@ -176,10 +176,15 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        // 窗口关闭不退出
+        // 窗口关闭不退出；托盘「退出」「重启」必须放行
         .run(|_app_handle, event| {
-            if let tauri::RunEvent::ExitRequested { api, .. } = event {
-                api.prevent_exit();
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                // code 为 None 表示由关闭窗口触发，保持后台常驻；
+                // app.exit() / app.restart() 会带上 Some(code)，此时必须放行，
+                // 否则托盘退出无效，进程常驻还会导致 macOS 权限授予后无法生效。
+                if code.is_none() {
+                    api.prevent_exit();
+                }
             }
         });
 }
