@@ -102,6 +102,10 @@ pub fn config_window() {
         .unwrap();
     window.set_size(tauri::LogicalSize::new(800, 600)).unwrap();
     window.center().unwrap();
+    // macOS 是 Accessory 应用（见 main.rs 的 set_activation_policy），不参与常规激活，
+    // 建窗时的 focused(true) 只会 makeKeyAndOrderFront，窗口出得来但不到最前。
+    // set_focus 内部额外调 activateIgnoringOtherApps，才能把应用真正带到顶层。
+    let _ = window.set_focus();
 }
 
 fn translate_window() -> WebviewWindow {
@@ -328,13 +332,23 @@ pub fn ocr_recognize() {
 
         let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
         println!("Screenshot path: {}", path);
+        // 先删除旧截图：screencapture 在用户按 ESC 取消或直接点击不拖拽时，
+        // 退出码仍是 0 但不会写文件。若不删除旧文件，无法区分"本次截了图"与
+        // "用户取消后残留的上次截图"，会导致重复识别上次的截图。
+        let _ = fs::remove_file(&app_cache_dir_path);
         if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
             .arg("-i")
             .arg("-r")
             .arg(path)
             .output()
         {
-            recognize_window();
+            // 用文件存在性判断而非退出码：实测 screencapture ESC 取消时退出码为 0
+            // 但不写文件，只有真正截图成功才会生成该文件
+            if app_cache_dir_path.exists() {
+                recognize_window();
+            } else {
+                warn!("screencapture cancelled, no file written");
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -361,14 +375,19 @@ pub fn ocr_translate() {
 
         let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
         println!("Screenshot path: {}", path);
+        // 同 ocr_recognize：删除旧截图后用文件存在性判断
+        let _ = fs::remove_file(&app_cache_dir_path);
         if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
             .arg("-i")
             .arg("-r")
             .arg(path)
             .output()
         {
-            image_translate();
-            ();
+            if app_cache_dir_path.exists() {
+                image_translate();
+            } else {
+                warn!("screencapture cancelled, no file written");
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
