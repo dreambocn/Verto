@@ -70,7 +70,9 @@ export default function Hotkey() {
                 newValue = `${newValue}${newValue.length > 0 ? '+' : ''}${osType === 'Darwin' ? 'Command' : 'Super'}`;
             }
             if (e.altKey) {
-                newValue = `${newValue}${newValue.length > 0 ? '+' : ''}Alt`;
+                // macOS 上该键叫 Option；global-hotkey 把 Option 当作 Alt 的别名解析，
+                // 两者都是 Modifiers::ALT，存量的 Alt+X 配置无需迁移
+                newValue = `${newValue}${newValue.length > 0 ? '+' : ''}${osType === 'Darwin' ? 'Option' : 'Alt'}`;
             }
             let code = e.code;
             if (code.startsWith('Key')) {
