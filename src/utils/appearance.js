@@ -3,7 +3,7 @@
 // 以前首帧被插件扫描挡着看不见，现在窗口是立刻渲染的，这一跳就会露出来。
 // 这里把应用逻辑抽出来，main.jsx 在 render 前调一次，App 的 effect 复用同一份。
 
-export function prefersDark() {
+function prefersDark() {
     try {
         return window.matchMedia('(prefers-color-scheme: dark)').matches;
     } catch {
@@ -11,9 +11,15 @@ export function prefersDark() {
     }
 }
 
-// appTheme: 'light' | 'dark' | 'system'
+// appTheme: 'light' | 'dark' | 'system' → 实际生效的 'light' | 'dark'。
+// 首帧的 class 和之后交给 next-themes 的值必须由同一个函数算出来，否则两边一旦
+// 对不上，用户看到的就是一次闪色。
+export function resolveTheme(appTheme) {
+    return appTheme === 'dark' || (appTheme !== 'light' && prefersDark()) ? 'dark' : 'light';
+}
+
 export function applyThemeClass(appTheme) {
-    const dark = appTheme === 'dark' || (appTheme !== 'light' && prefersDark());
+    const dark = resolveTheme(appTheme) === 'dark';
     const root = document.documentElement;
     root.classList.remove(dark ? 'light' : 'dark');
     root.classList.add(dark ? 'dark' : 'light');

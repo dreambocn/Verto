@@ -12,6 +12,16 @@ static MONITOR_RUNNING: AtomicBool = AtomicBool::new(false);
 
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// 退出时放开 MONITOR_RUNNING。用 Drop 而不是在循环末尾写一行 store：
+/// panic 时也会跑，否则标志会永久卡在 true，监听再也起不来。
+struct RunningGuard;
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        MONITOR_RUNNING.store(false, Ordering::SeqCst);
+    }
+}
+
 pub fn start_clipboard_monitor(app_handle: tauri::AppHandle) {
     if MONITOR_RUNNING.swap(true, Ordering::SeqCst) {
         return;
@@ -19,6 +29,7 @@ pub fn start_clipboard_monitor(app_handle: tauri::AppHandle) {
     // 这是个纯阻塞的轮询循环（读剪贴板 + sleep），不该占 tauri::async_runtime 的
     // tokio 工作线程 —— 那样等于永久扣掉一个 worker，而它整个生命周期都在 sleep。
     std::thread::spawn(move || {
+        let _guard = RunningGuard;
         let mut pre_text = "".to_string();
         loop {
             let handle = app_handle.app_handle();
@@ -37,6 +48,5 @@ pub fn start_clipboard_monitor(app_handle: tauri::AppHandle) {
             }
             std::thread::sleep(POLL_INTERVAL);
         }
-        MONITOR_RUNNING.store(false, Ordering::SeqCst);
     });
 }

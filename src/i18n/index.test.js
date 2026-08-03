@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import i18n, { initI18n } from './index';
+import i18n, { initI18n, LOCALE_LOADERS } from './index';
 
 // 语言包从静态 import 改成按需 import() 后，"某个语言拉不到"不再是编译期错误，
 // 只会在运行时静默退回英文。这几条守住懒加载链路。
@@ -20,26 +20,10 @@ describe('i18n 懒加载', () => {
         expect(i18n.hasResourceBundle('zh_cn', 'translation')).toBe(true);
     });
 
+    // 直接遍历 LOCALE_LOADERS，别手抄一份语言码 —— 手抄的那份漏了 tr / nb_no / nn_no，
+    // 而"新加的语言静默回落英文"正是这条用例要挡的情况。
     it('每个可选语言都能加载出非空文案', async () => {
-        // 与 Config 页语言下拉的 languageName 保持同一批语言码
-        const languages = [
-            'zh_cn',
-            'zh_tw',
-            'ja',
-            'ko',
-            'fr',
-            'es',
-            'ru',
-            'de',
-            'it',
-            'pt_pt',
-            'pt_br',
-            'fa',
-            'uk',
-            'ar',
-            'he',
-        ];
-        for (const lng of languages) {
+        for (const lng of Object.keys(LOCALE_LOADERS).filter((l) => l !== 'en')) {
             await initI18n(lng);
             expect(i18n.hasResourceBundle(lng, 'translation'), `${lng} 未加载`).toBe(true);
         }

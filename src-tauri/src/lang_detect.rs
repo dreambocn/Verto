@@ -4,7 +4,7 @@ use once_cell::sync::Lazy;
 /// 参与检测的语言。必须和 Cargo.toml 里 lingua 打开的 feature 一一对应 ——
 /// 少写一个，那门语言就永远检测不出来（早先这里漏了 Ukrainian，乌克兰语一律
 /// 被判成俄语，而下面的 match 里那条 `Ukrainian` 分支成了死代码）。
-const LANGUAGES: [Language; 22] = [
+const LANGUAGES: &[Language] = &[
     Language::Chinese,
     Language::Japanese,
     Language::English,
@@ -33,7 +33,7 @@ const LANGUAGES: [Language; 22] = [
 /// 22 门语言的 n-gram 模型加载进静态缓存，实测 630ms。所以共用一个实例的意义不在
 /// 省构造开销，而在于让预热和实际检测走同一条路，确保那 630ms 只发生在预热线程里。
 static DETECTOR: Lazy<LanguageDetector> =
-    Lazy::new(|| LanguageDetectorBuilder::from_languages(&LANGUAGES).build());
+    Lazy::new(|| LanguageDetectorBuilder::from_languages(LANGUAGES).build());
 
 /// 预热语言模型。必须在后台线程调用：这一下要 630ms，压在 setup() 的主线程上
 /// 就是白白多 0.6 秒启动时间。
@@ -43,11 +43,11 @@ pub fn init_lang_detect() {
     });
 }
 
-#[tauri::command]
+// 带 (async)：模型未预热时首次检测要 630ms，不能落在 UI 线程上（见 main.rs 的说明）
+#[tauri::command(async)]
 pub fn lang_detect(text: &str) -> Result<&str, ()> {
-    // 模型加载完之后单次检测约 100µs，留在同步命令里（即主线程）没问题。
-    // 未预热时的首次调用会承担那 630ms —— 用户把检测引擎切成 local 后不重启就是
-    // 这种情况，只发生一次。
+    // 预热之后单次检测约 100µs。但用户把检测引擎切成 local 又没重启时，
+    // init_lang_detect 没跑过，第一次调用会在这里承担那 630ms —— 所以不能同步执行。
     if let Some(lang) = DETECTOR.detect_language_of(text) {
         match lang {
             Language::Chinese => Ok("zh_cn"),

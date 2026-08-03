@@ -78,6 +78,50 @@ C 是合理选择；若占比明显，优先走 A，并把「TargetArea 挂载�
 
 **若要做**：先量出 CSS 解析在窗口打开耗时中的实际占比，超过 5% 再考虑。
 
+### 4. 拆掉「窗口整体等插件元数据」这层门控
+
+**现状**：翻译和识别窗口现在用 `needsPluginList` 判断——只有真配了插件类服务实例时
+才等插件目录扫描。这是把门收窄了，没有拆掉：窗口整体仍然可能被插件元数据挡住，
+只是对多数用户不再触发。
+
+**为什么门存在**：约 15 处渲染点直接解引用插件信息且不做存在性判断 ——
+`TargetArea`（7 处）、`SourceArea`（2 处）、`ControlArea`（4 处）、`TextArea`（2 处），
+形如 `pluginList['translate'][name].icon`。窗口级的门就是为了保证这些解引用不炸。
+
+**深一层的做法**：仓库里已有正确样板 —— `Config/pages/Service/Translate/ServiceItem`
+的 `!(serviceName in pluginList) ? <></> : ...`，在需要它的那个条目上处理缺失。
+把这个模式（或一个返回占位的 `getPluginInfo(list, type, name)`）铺到那 15 处，
+然后窗口级的门、`needsPluginList`、`pluginList === null` 这个哨兵值可以一起删掉，
+`pluginList` 从 `EMPTY_PLUGIN_LIST` 起步，任何用户都不再为插件元数据等待。
+
+**为什么先不做**：15 处机械改动，且都在渲染分支里，需要逐个回归验证图标和显示名。
+和性能提交混在一起太大。
+
+### 5. `next-themes` 预置而不是绕过
+
+**现状**：首帧的主题 class 由 `utils/appearance.js` 的 `applyThemeClass` 直接写，
+稳态由 `next-themes` 的 `setTheme` 管。两套实现要在 class 名、`colorScheme`、
+系统主题解析上保持一致 —— 目前靠共用 `resolveTheme()` 保证解析一致，但写 DOM
+仍是两条路径。
+
+**深一层的做法**：在 `render` 前把 `next-themes` 的 `storageKey` 按快照写好，
+或者把解析结果作为 `defaultTheme` 传给 Provider，让首帧和稳态出自同一实现，
+`applyThemeClass` 随之删除。
+
+**为什么先不做**：要依赖 `next-themes` 自身的预水合行为，得先确认它在这套多窗口
+Vite SPA 下的表现。当前两条路径已经共用解析函数，漂移风险不大。
+
+### 6. `services/*/configs.jsx` 的注册表重复
+
+**现状**：`index.jsx`（运行时）和 `configs.jsx`（界面）是两份手工维护的服务清单，
+加服务要改两处。已经加了 `src/services/configs.test.js` 把「键集合必须相同」变成
+测试，漏改会在 CI 挂掉而不是等用户点开设置才炸。
+
+**深一层的做法**：`import.meta.glob('./*/Config.jsx')` 一行取代整份清单。
+**但直接用不了** —— glob 的键是目录名，而调用方用的是注册键，识别类里 15 个服务有
+12 个两者不同（`baidu_ocr` 对应 `./baidu`）。真要根除，得先让目录名和注册键统一，
+那是一次跨 Rust（`config.rs` 的 builtin 列表）和配置迁移的改名。
+
 ---
 
 ## 不予考虑

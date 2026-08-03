@@ -1,10 +1,8 @@
-import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/plugin-fs';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import { Tabs, Tab } from '@heroui/react';
-import { appConfigDir, join } from '@tauri-apps/api/path';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import React, { useEffect, useState } from 'react';
+import { loadPluginList } from '../../../../utils/plugin';
 import Translate from './Translate';
 import Recognize from './Recognize';
 import Collection from './Collection';
@@ -17,41 +15,18 @@ export default function Service() {
     const [pluginList, setPluginList] = useState(null);
     const { t } = useTranslation();
 
-    const loadPluginList = async () => {
-        const serviceTypeList = ['translate', 'tts', 'recognize', 'collection'];
-        let temp = {};
-        for (const serviceType of serviceTypeList) {
-            temp[serviceType] = {};
-            if (await exists(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig })) {
-                const plugins = await readDir(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig });
-                for (const plugin of plugins) {
-                    const infoStr = await readTextFile(`plugins/${serviceType}/${plugin.name}/info.json`, {
-                        baseDir: BaseDirectory.AppConfig,
-                    });
-                    let pluginInfo = JSON.parse(infoStr);
-                    if ('icon' in pluginInfo) {
-                        const appConfigDirPath = await appConfigDir();
-                        const iconPath = await join(
-                            appConfigDirPath,
-                            `/plugins/${serviceType}/${plugin.name}/${pluginInfo.icon}`
-                        );
-                        pluginInfo.icon = convertFileSrc(iconPath);
-                    }
-                    temp[serviceType][plugin.name] = pluginInfo;
-                }
-            }
-        }
-        setPluginList({ ...temp });
+    const refreshPluginList = async () => {
+        setPluginList(await loadPluginList());
     };
 
     useEffect(() => {
-        loadPluginList();
+        refreshPluginList();
         if (unlisten) {
             unlisten.then((f) => {
                 f();
             });
         }
-        unlisten = listen('reload_plugin_list', loadPluginList);
+        unlisten = listen('reload_plugin_list', refreshPluginList);
         return () => {
             if (unlisten) {
                 unlisten.then((f) => {

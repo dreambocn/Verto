@@ -8,35 +8,36 @@ import en_US from './locales/en_US.json';
 // 165KB 的 JSON 会打进入口 chunk，每开一个窗口都要解析一遍、常驻一份堆内存，
 // 而运行时只用得上其中一份。改成按需 import()：
 // en 作为最终兜底静态打包（保证 t() 任何时候都有值、不会闪出原始 key），其余懒加载。
-const LOCALE_FILES = {
-    en: 'en_US',
-    zh_cn: 'zh_CN',
-    zh_tw: 'zh_TW',
-    ja: 'ja_JP',
-    ko: 'ko_KR',
-    fr: 'fr_FR',
-    es: 'es_ES',
-    ru: 'ru_RU',
-    de: 'de_DE',
-    it: 'it_IT',
-    tr: 'tr_TR',
-    pt_pt: 'pt_PT',
-    pt_br: 'pt_BR',
-    nb_no: 'nb_NO',
-    nn_no: 'nn_NO',
-    fa: 'fa_IR',
-    uk: 'uk_UA',
-    ar: 'ar_AE',
-    he: 'he_IL',
+// 逐条写死 import()，不用 import.meta.glob('./locales/*.json')：glob 会为目录下
+// 每个文件都产出一个 chunk，包括没有接入的 ta_IN / tk_TM —— 那是 23KB 谁也请求不到的
+// dist 体积。这张表既是"支持哪些语言"的唯一清单，也是打包边界。
+export const LOCALE_LOADERS = {
+    en: () => import('./locales/en_US.json'),
+    zh_cn: () => import('./locales/zh_CN.json'),
+    zh_tw: () => import('./locales/zh_TW.json'),
+    ja: () => import('./locales/ja_JP.json'),
+    ko: () => import('./locales/ko_KR.json'),
+    fr: () => import('./locales/fr_FR.json'),
+    es: () => import('./locales/es_ES.json'),
+    ru: () => import('./locales/ru_RU.json'),
+    de: () => import('./locales/de_DE.json'),
+    it: () => import('./locales/it_IT.json'),
+    tr: () => import('./locales/tr_TR.json'),
+    pt_pt: () => import('./locales/pt_PT.json'),
+    pt_br: () => import('./locales/pt_BR.json'),
+    nb_no: () => import('./locales/nb_NO.json'),
+    nn_no: () => import('./locales/nn_NO.json'),
+    fa: () => import('./locales/fa_IR.json'),
+    uk: () => import('./locales/uk_UA.json'),
+    ar: () => import('./locales/ar_AE.json'),
+    he: () => import('./locales/he_IL.json'),
 };
-
-const localeLoaders = import.meta.glob('./locales/*.json');
 
 const lazyLocaleBackend = {
     type: 'backend',
     init() {},
     read(language, namespace, callback) {
-        const load = localeLoaders[`./locales/${LOCALE_FILES[language]}.json`];
+        const load = LOCALE_LOADERS[language];
         if (!load) {
             callback(null, {});
             return;

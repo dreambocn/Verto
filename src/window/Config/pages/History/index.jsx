@@ -1,9 +1,6 @@
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@heroui/react';
 import { Table, TableHeader, TableColumn, TableBody, TableRow, TableCell } from '@heroui/react';
-import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/plugin-fs';
 import { Textarea, Button, ButtonGroup } from '@heroui/react';
-import { appConfigDir, join } from '@tauri-apps/api/path';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import React, { useEffect, useState } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 import { Pagination } from '@heroui/react';
@@ -12,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import * as builtinCollectionServices from '../../../../services/collection';
 import { invoke_plugin } from '../../../../utils/invoke_plugin';
 import * as builtinServices from '../../../../services/translate';
+import { loadPluginList } from '../../../../utils/plugin';
 import { useConfig, useToastStyle } from '../../../../hooks';
 import Flag from '../../../../components/Flag';
 import { getHistoryDb, resetHistoryDb } from '../../../../utils/history';
@@ -37,7 +35,7 @@ export default function History() {
     const { t } = useTranslation();
     useEffect(() => {
         init();
-        loadPluginList();
+        refreshPluginList();
     }, []);
 
     useEffect(() => {
@@ -95,31 +93,8 @@ export default function History() {
         const second = padTo2Digits(date.getSeconds());
         return `${year}/${month}/${day} ${hour}:${minute}:${second}`;
     };
-    const loadPluginList = async () => {
-        const serviceTypeList = ['translate', 'collection'];
-        let temp = {};
-        for (const serviceType of serviceTypeList) {
-            temp[serviceType] = {};
-            if (await exists(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig })) {
-                const plugins = await readDir(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig });
-                for (const plugin of plugins) {
-                    const infoStr = await readTextFile(`plugins/${serviceType}/${plugin.name}/info.json`, {
-                        baseDir: BaseDirectory.AppConfig,
-                    });
-                    let pluginInfo = JSON.parse(infoStr);
-                    if ('icon' in pluginInfo) {
-                        const appConfigDirPath = await appConfigDir();
-                        const iconPath = await join(
-                            appConfigDirPath,
-                            `/plugins/${serviceType}/${plugin.name}/${pluginInfo.icon}`
-                        );
-                        pluginInfo.icon = convertFileSrc(iconPath);
-                    }
-                    temp[serviceType][plugin.name] = pluginInfo;
-                }
-            }
-        }
-        setPluginList({ ...temp });
+    const refreshPluginList = async () => {
+        setPluginList(await loadPluginList(['translate', 'collection']));
     };
 
     return (

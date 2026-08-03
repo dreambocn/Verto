@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 
 import { openDevtools } from './utils/tauri-commands';
-import { applyFont } from './utils/appearance';
+import { applyFont, resolveTheme } from './utils/appearance';
 import { useConfig } from './hooks';
 import './style.css';
 import './i18n';
@@ -70,32 +70,25 @@ export default function App() {
     }, [devMode]);
 
     useEffect(() => {
-        if (appTheme !== null) {
-            if (appTheme !== 'system') {
-                setTheme(appTheme);
-            } else {
-                try {
-                    if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                        setTheme('dark');
-                    } else {
-                        setTheme('light');
-                    }
-                    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-                        if (e.matches) {
-                            setTheme('dark');
-                        } else {
-                            setTheme('light');
-                        }
-                    });
-                } catch {
-                    warn("Can't detect system theme.");
-                }
-            }
+        if (appTheme === null) return;
+        // 和 main.jsx 首帧那次走同一个 resolveTheme，避免两处各算一遍导致闪色
+        setTheme(resolveTheme(appTheme));
+        if (appTheme !== 'system') return;
+        try {
+            const media = window.matchMedia('(prefers-color-scheme: dark)');
+            const onChange = (e) => setTheme(e.matches ? 'dark' : 'light');
+            media.addEventListener('change', onChange);
+            return () => media.removeEventListener('change', onChange);
+        } catch {
+            warn("Can't detect system theme.");
         }
     }, [appTheme]);
 
     useEffect(() => {
-        if (appLanguage !== null) {
+        // main.jsx 在 render 前已经按 app_language 加载好了，首帧这里是同一个值。
+        // i18next 的 changeLanguage 不会因为语言没变就短路，会白跑一遍解析并广播
+        // languageChanged，让所有 useTranslation 的组件多渲染一次。
+        if (appLanguage !== null && appLanguage !== i18n.language) {
             i18n.changeLanguage(appLanguage);
         }
     }, [appLanguage]);

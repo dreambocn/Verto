@@ -436,6 +436,15 @@ const TRAY_LABELS: &[(&str, TrayLabels)] = &[
     ),
 ];
 
+// 未收录的语言用第一项兜底。把"第一项必须是 en"钉成编译期断言，而不是靠上面那句注释。
+const _: () = {
+    let code = TRAY_LABELS[0].0.as_bytes();
+    assert!(
+        code.len() == 2 && code[0] == b'e' && code[1] == b'n',
+        "TRAY_LABELS 第一项必须是 en —— tray_labels() 拿它做兜底"
+    );
+};
+
 fn tray_labels(language: &str) -> &'static TrayLabels {
     TRAY_LABELS
         .iter()

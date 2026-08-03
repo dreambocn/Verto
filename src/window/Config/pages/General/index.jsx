@@ -20,6 +20,7 @@ import { useConfig } from '../../../../hooks/useConfig';
 import Flag from '../../../../components/Flag';
 import { useToastStyle } from '../../../../hooks';
 import { clampInput } from '../../../../utils';
+import { resolveTheme } from '../../../../utils/appearance';
 import { osType } from '../../../../utils/env';
 
 let timer = null;
@@ -199,24 +200,10 @@ export default function General() {
                                     aria-label='app theme'
                                     onAction={(key) => {
                                         setAppTheme(key);
-                                        if (key !== 'system') {
-                                            setTheme(key);
-                                        } else {
-                                            if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                                                setTheme('dark');
-                                            } else {
-                                                setTheme('light');
-                                            }
-                                            window
-                                                .matchMedia('(prefers-color-scheme: dark)')
-                                                .addEventListener('change', (e) => {
-                                                    if (e.matches) {
-                                                        setTheme('dark');
-                                                    } else {
-                                                        setTheme('light');
-                                                    }
-                                                });
-                                        }
+                                        // 和 main.jsx 首帧、App 的 effect 共用同一个解析函数。
+                                        // 原来这里还会每选一次就挂一个 matchMedia change 监听且从不摘除，
+                                        // 跟随系统的逻辑交给 App 那个 effect 统一管即可。
+                                        setTheme(resolveTheme(key));
                                     }}
                                 >
                                     <DropdownItem key='system'>{t('config.general.theme.system')}</DropdownItem>

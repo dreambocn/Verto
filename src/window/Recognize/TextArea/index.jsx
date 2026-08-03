@@ -16,6 +16,7 @@ import * as builtinServices from '../../../services/recognize';
 import { useConfig } from '../../../hooks';
 import { base64Atom } from '../ImageArea';
 import { pluginListAtom } from '..';
+import { EMPTY_PLUGIN_INFO } from '../../../utils/plugin';
 
 export const textAtom = atom();
 let recognizeId = 0;
@@ -32,7 +33,7 @@ export default function TextArea(props) {
     const [loading, setLoading] = useState(false);
     const [text, setText] = useAtom(textAtom);
     const [error, setError] = useState('');
-    const pluginList = useAtomValue(pluginListAtom) ?? {};
+    const pluginList = useAtomValue(pluginListAtom) ?? EMPTY_PLUGIN_INFO;
     const { t } = useTranslation();
 
     useEffect(() => {

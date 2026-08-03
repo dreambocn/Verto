@@ -11,6 +11,7 @@ import { languageList } from '../../../utils/language';
 import { useConfig } from '../../../hooks';
 import { textAtom } from '../TextArea';
 import { pluginListAtom } from '..';
+import { EMPTY_PLUGIN_INFO } from '../../../utils/plugin';
 import { osType } from '../../../utils/env';
 import {
     ServiceSourceType,
@@ -26,7 +27,7 @@ export const recognizeFlagAtom = atom();
 
 export default function ControlArea(props) {
     const { serviceInstanceConfigMap, serviceInstanceList } = props;
-    const pluginList = useAtomValue(pluginListAtom) ?? {};
+    const pluginList = useAtomValue(pluginListAtom) ?? EMPTY_PLUGIN_INFO;
     const [recognizeLanguage] = useConfig('recognize_language', 'auto');
     const [serverPort] = useConfig('server_port', 60828);
     const setRecognizeFlag = useSetAtom(recognizeFlagAtom);

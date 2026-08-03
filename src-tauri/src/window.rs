@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -549,6 +550,36 @@ fn translate_window() -> WebviewWindow {
     window
 }
 
+// ============================ 慢操作的在途去重 ============================
+//
+// 取词和框选截图都很慢（取词实测最长 1.6 秒，截图取决于用户框多久），而触发它们的
+// 热键会被连按、也会被系统的按键重复触发。不去重就会并发起多个 osascript /
+// screencapture 子进程：前者各自往剪贴板发一遍 Cmd+C 并抢同一个 StringWrapper，
+// 后者更糟——多个交互式截图共用同一个输出文件，而"文件是否存在"正是判断截图成功的依据。
+
+static SELECTION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "macos")]
+static CAPTURE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+/// 起一个后台线程跑 `task`，但同一个 flag 上已有在途任务时直接丢弃本次触发。
+/// 标志用 Drop 归还，task panic 也不会把它永久卡在 true。
+fn spawn_once(flag: &'static AtomicBool, task: impl FnOnce() + Send + 'static) {
+    if flag.swap(true, Ordering::SeqCst) {
+        info!("Previous run still in flight, ignoring this trigger");
+        return;
+    }
+    std::thread::spawn(move || {
+        struct Guard(&'static AtomicBool);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = Guard(flag);
+        task();
+    });
+}
+
 pub fn selection_translate() {
     // 整段挪到后台线程。取词在 AX 拿不到选区时会回退到 osascript —— 那段 AppleScript
     // 要起子进程、走 System Events、里面还写死了 delay 0.1，实测一次 1.6 秒。而全局热键
@@ -561,7 +592,7 @@ pub fn selection_translate() {
     //
     // 非主线程建窗是支持的：tauri-runtime-wry 的 send_user_message 会把请求投递给
     // 事件循环并等回执（剪贴板监听那条路径本来就是这么建窗的）。
-    std::thread::spawn(|| {
+    spawn_once(&SELECTION_IN_FLIGHT, || {
         let text = selection::get_text();
         let Some(app_handle) = APP.get() else { return };
         if !text.trim().is_empty() {
@@ -673,7 +704,7 @@ fn capture_screen_then(on_captured: fn()) {
         // screencapture -i 一直阻塞到用户框完或按 ESC，可能是好几秒。热键回调和托盘
         // 菜单回调都在主线程，同步等会把 UI 冻住整个框选过程，所以丢后台线程。
         // 后续的建窗从非主线程发起没问题，见 selection_translate 的说明。
-        std::thread::spawn(move || {
+        spawn_once(&CAPTURE_IN_FLIGHT, move || {
             let app_handle = APP.get().unwrap();
             let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
             app_cache_dir_path.push(&app_handle.config().identifier);
@@ -689,20 +720,17 @@ fn capture_screen_then(on_captured: fn()) {
             // 退出码仍是 0 但不会写文件。若不删除旧文件，无法区分"本次截了图"与
             // "用户取消后残留的上次截图"，会导致重复识别上次的截图。
             let _ = fs::remove_file(&app_cache_dir_path);
-            if std::process::Command::new("/usr/sbin/screencapture")
+            let _ = std::process::Command::new("/usr/sbin/screencapture")
                 .arg("-i")
                 .arg("-r")
                 .arg(path)
-                .output()
-                .is_ok()
-            {
-                // 用文件存在性判断而非退出码：实测 screencapture ESC 取消时退出码为 0
-                // 但不写文件，只有真正截图成功才会生成该文件
-                if app_cache_dir_path.exists() {
-                    on_captured();
-                } else {
-                    warn!("screencapture cancelled, no file written");
-                }
+                .output();
+            // 用文件存在性判断而非退出码：实测 screencapture ESC 取消时退出码为 0 但不写文件，
+            // 只有真正截图成功才会生成。进程起不来同样落到 else，不必再判一次 is_ok。
+            if app_cache_dir_path.exists() {
+                on_captured();
+            } else {
+                warn!("screencapture cancelled, no file written");
             }
         });
     }

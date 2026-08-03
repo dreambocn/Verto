@@ -6,7 +6,7 @@ import { BsPinFill } from 'react-icons/bs';
 import { atom, useAtom } from 'jotai';
 
 import WindowControl from '../../components/WindowControl';
-import { loadPluginList } from '../../utils/plugin';
+import { EMPTY_PLUGIN_INFO, loadServiceTypePlugins } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
 import { readConfigSync } from '../../utils/store';
 import { osType } from '../../utils/env';
@@ -17,7 +17,7 @@ import TextArea from './TextArea';
 const appWindow = getCurrentWebviewWindow()
 
 // null 表示插件目录还没扫完，跟"扫完了但一个插件都没有"（{}）区分开。
-// 读的一方用 `?? {}` 兜底，见 TextArea / ControlArea。
+// 读的一方用 `?? EMPTY_PLUGIN_INFO` 兜底，见 TextArea / ControlArea。
 export const pluginListAtom = atom(null);
 
 let blurTimeout = null;
@@ -58,19 +58,18 @@ export default function Recognize() {
     const [pined, setPined] = useState(false);
     const [serviceInstanceList] = useConfig('recognize_service_list', ['system', 'tesseract']);
 
-    // 与翻译窗口同理：实例配置直接从启动快照同步取，插件目录只在真的配了插件服务时才等。
+    // 与翻译窗口同理：实例配置直接从启动快照同步取，插件目录只在真的配了插件服务时才扫、才等。
     const serviceInstanceConfigMap = useMemo(
         () => Object.fromEntries((serviceInstanceList ?? []).map((key) => [key, readConfigSync(key) ?? {}])),
         [serviceInstanceList]
     );
-    const needsPluginList = useMemo(
-        () => (serviceInstanceList ?? []).some(whetherPluginService),
-        [serviceInstanceList]
-    );
+    const needsPluginList = (serviceInstanceList ?? []).some(whetherPluginService);
 
     useEffect(() => {
-        loadPluginList(['recognize']).then((list) => setPluginList(list.recognize));
-    }, []);
+        if (needsPluginList) {
+            loadServiceTypePlugins('recognize').then(setPluginList);
+        }
+    }, [needsPluginList]);
     // 是否自动关闭窗口
     useEffect(() => {
         if (closeOnBlur !== null && !closeOnBlur) {

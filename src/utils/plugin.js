@@ -14,7 +14,9 @@ export const EMPTY_PLUGIN_LIST = Object.freeze(
 let appConfigDirPromise = null;
 const getAppConfigDir = () => (appConfigDirPromise ??= appConfigDir());
 
-async function loadServiceTypePlugins(serviceType) {
+/// 扫一类插件目录，返回 `{ 插件名: info }`。只关心单个类型时直接用它，
+/// 不必 loadPluginList([t]) 再把结果拆出来。
+export async function loadServiceTypePlugins(serviceType) {
     if (!(await exists(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig }))) {
         return {};
     }
@@ -45,3 +47,7 @@ export async function loadPluginList(serviceTypes = PLUGIN_SERVICE_TYPES) {
     const lists = await Promise.all(serviceTypes.map(loadServiceTypePlugins));
     return Object.fromEntries(serviceTypes.map((serviceType, i) => [serviceType, lists[i]]));
 }
+
+/// 单个服务类型下"没有插件"的占位。冻结是为了引用稳定，别让读取方每次渲染都
+/// 现造一个 `{}` —— 那正是 EMPTY_PLUGIN_LIST 要避免的失效源。
+export const EMPTY_PLUGIN_INFO = Object.freeze({});

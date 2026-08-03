@@ -179,7 +179,8 @@ fn copy_legacy_files(legacy_dir: &Path, current_dir: &Path) -> Result<(), Error>
     Ok(())
 }
 
-#[tauri::command]
+// 带 (async)：要走一遍旧配置目录（多次 exists + 一次 readdir + 解析 JSON），别占 UI 线程
+#[tauri::command(async)]
 pub fn detect_legacy() -> Result<LegacyDetection, Error> {
     let mut detection = detect_in(&legacy_dir()?);
     detection.first_run = *FIRST_RUN.get().unwrap_or(&false);

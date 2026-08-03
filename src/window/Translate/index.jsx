@@ -160,24 +160,18 @@ export default function Translate() {
         }
     }, [rememberWindowSize]);
 
-    const refreshPluginList = async () => {
-        setPluginList(await loadPluginList());
-    };
-
-    useEffect(() => {
-        refreshPluginList();
-        if (!unlisten) {
-            unlisten = listen('reload_plugin_list', refreshPluginList);
-        }
-    }, []);
-
-    const allServiceInstanceKeys = useMemo(
-        () => [
-            ...(translateServiceInstanceList ?? []),
-            ...(recognizeServiceInstanceList ?? []),
-            ...(ttsServiceInstanceList ?? []),
-            ...(collectionServiceInstanceList ?? []),
-        ],
+    // 各服务实例的配置就存在 config.json 里，启动时的快照已经读齐了。
+    // 原来这里对每个实例串行发一次 store.get，几个实例就是几次 IPC，而首帧还等着它。
+    const serviceInstanceConfigMap = useMemo(
+        () =>
+            Object.fromEntries(
+                [
+                    ...(translateServiceInstanceList ?? []),
+                    ...(recognizeServiceInstanceList ?? []),
+                    ...(ttsServiceInstanceList ?? []),
+                    ...(collectionServiceInstanceList ?? []),
+                ].map((key) => [key, readConfigSync(key) ?? {}])
+            ),
         [
             translateServiceInstanceList,
             recognizeServiceInstanceList,
@@ -186,16 +180,24 @@ export default function Translate() {
         ]
     );
 
-    // 各服务实例的配置就存在 config.json 里，启动时的快照已经读齐了。
-    // 原来这里对每个实例串行发一次 store.get，几个实例就是几次 IPC，而首帧还等着它。
-    const serviceInstanceConfigMap = useMemo(
-        () => Object.fromEntries(allServiceInstanceKeys.map((key) => [key, readConfigSync(key) ?? {}])),
-        [allServiceInstanceKeys]
-    );
-
     // 插件信息只有插件类服务实例在渲染时要用（图标、显示名）。一个插件服务都没配的用户
-    // 不该为这次目录扫描白等一帧空白窗口。
-    const needsPluginList = useMemo(() => allServiceInstanceKeys.some(whetherPluginService), [allServiceInstanceKeys]);
+    // 既不该为这次目录扫描白等一帧空白窗口，也不必真去扫。
+    const needsPluginList = Object.keys(serviceInstanceConfigMap).some(whetherPluginService);
+    const plugins = pluginList ?? EMPTY_PLUGIN_LIST;
+
+    const refreshPluginList = async () => {
+        setPluginList(await loadPluginList());
+    };
+
+    useEffect(() => {
+        if (needsPluginList) {
+            refreshPluginList();
+        }
+        // 装插件后会广播这个事件，那之后就得扫了，所以监听始终挂着
+        if (!unlisten) {
+            unlisten = listen('reload_plugin_list', refreshPluginList);
+        }
+    }, [needsPluginList]);
 
     return (
         (pluginList !== null || !needsPluginList) && (
@@ -247,7 +249,7 @@ export default function Translate() {
                     <div className='h-full overflow-y-auto'>
                         <div>
                             <SourceArea
-                                pluginList={pluginList ?? EMPTY_PLUGIN_LIST}
+                                pluginList={plugins}
                                 serviceInstanceConfigMap={serviceInstanceConfigMap}
                             />
                         </div>
@@ -288,7 +290,7 @@ export default function Translate() {
                                                                     translateServiceInstanceList={
                                                                         translateServiceInstanceList
                                                                     }
-                                                                    pluginList={pluginList ?? EMPTY_PLUGIN_LIST}
+                                                                    pluginList={plugins}
                                                                     serviceInstanceConfigMap={serviceInstanceConfigMap}
                                                                 />
                                                                 <Spacer y={2} />
