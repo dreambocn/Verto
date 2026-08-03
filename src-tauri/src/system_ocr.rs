@@ -78,14 +78,20 @@ pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, St
         Err(_) => return Err("Failed to resolve ocr binary".to_string()),
     };
 
-    match std::process::Command::new("chmod")
-        .arg("+x")
-        .arg(bin_path.to_str().unwrap())
-        .output()
-    {
-        Ok(_) => {}
-        Err(e) => return Err(e.to_string()),
-    }
+    // 确保 OCR 二进制有可执行位。原来每次识别都 fork 一个 chmod 子进程；改成直接改
+    // 权限位、且只在首次识别时做一次。失败不阻断：bundle 可能在只读卷上，而打包出来的
+    // 资源权限通常本来就是对的，真不可执行的话下面起进程时会报出明确错误。
+    static ENSURE_EXECUTABLE: std::sync::Once = std::sync::Once::new();
+    ENSURE_EXECUTABLE.call_once(|| {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(metadata) = std::fs::metadata(&bin_path) {
+            let mut permissions = metadata.permissions();
+            if permissions.mode() & 0o111 == 0 {
+                permissions.set_mode(permissions.mode() | 0o755);
+                let _ = std::fs::set_permissions(&bin_path, permissions);
+            }
+        }
+    });
 
     let output = match std::process::Command::new(bin_path)
         .arg(app_cache_dir_path.to_str().unwrap())

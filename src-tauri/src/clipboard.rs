@@ -1,12 +1,24 @@
 use crate::window::text_translate;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::Manager;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 pub struct ClipboardMonitorEnableWrapper(pub Mutex<String>);
 
+/// 监听循环是否已在运行。关掉再快速打开时，旧循环最多还要一个轮询周期才醒来退出，
+/// 这段窗口内如果又 spawn 一个，就会有两个循环同时读剪贴板，同一段内容被翻译两次。
+static MONITOR_RUNNING: AtomicBool = AtomicBool::new(false);
+
+const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+
 pub fn start_clipboard_monitor(app_handle: tauri::AppHandle) {
-    tauri::async_runtime::spawn(async move {
+    if MONITOR_RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // 这是个纯阻塞的轮询循环（读剪贴板 + sleep），不该占 tauri::async_runtime 的
+    // tokio 工作线程 —— 那样等于永久扣掉一个 worker，而它整个生命周期都在 sleep。
+    std::thread::spawn(move || {
         let mut pre_text = "".to_string();
         loop {
             let handle = app_handle.app_handle();
@@ -23,7 +35,8 @@ pub fn start_clipboard_monitor(app_handle: tauri::AppHandle) {
                     break;
                 }
             }
-            std::thread::sleep(std::time::Duration::from_millis(500));
+            std::thread::sleep(POLL_INTERVAL);
         }
+        MONITOR_RUNNING.store(false, Ordering::SeqCst);
     });
 }

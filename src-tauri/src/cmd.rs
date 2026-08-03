@@ -8,6 +8,16 @@ use serde_json::{json, Value};
 use std::io::Read;
 use tauri::Manager;
 
+// 关于 `#[tauri::command]` 与 `#[tauri::command(async)]`
+//
+// 不带 async 的同步命令由宏展开成 body_blocking，在 IPC handler 线程里内联执行；
+// macOS 上 WKWebView 的 script message handler 就在主线程，所以这类命令是**在 UI
+// 线程上跑的**（实测 font_list 得到 on_main=true）。
+// 给同步函数加上 `(async)` 属性会走 sync_threadpool，丢到阻塞线程池，不占 UI 线程。
+//
+// 所以：解码编码图片、起子进程、解压、枚举系统字体这类有实际耗时的命令一律带
+// `(async)`；只读一个 Mutex / 设个环境变量这种纳秒级的保持同步，省一次线程调度。
+
 #[tauri::command]
 pub fn get_text(state: tauri::State<StringWrapper>) -> String {
     return state.0.lock().unwrap().to_string();
@@ -19,7 +29,7 @@ pub fn reload_store() {
     state.0.reload().unwrap();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri::AppHandle) {
     use dirs::cache_dir;
     use image::GenericImage;
@@ -48,7 +58,7 @@ pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_base64(app_handle: tauri::AppHandle) -> String {
     use base64::{engine::general_purpose, Engine as _};
     use dirs::cache_dir;
@@ -73,7 +83,7 @@ pub fn get_base64(app_handle: tauri::AppHandle) -> String {
     base64.replace("\r\n", "")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copy_img(app_handle: tauri::AppHandle, width: usize, height: usize) -> Result<(), Error> {
     use arboard::{Clipboard, ImageData};
     use dirs::cache_dir;
@@ -126,7 +136,7 @@ pub fn unset_proxy() -> Result<bool, ()> {
     Ok(true)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_plugin(path_list: Vec<String>) -> Result<i32, Error> {
     let mut success_count = 0;
 
@@ -174,7 +184,7 @@ pub fn install_plugin(path_list: Vec<String>) -> Result<i32, Error> {
     Ok(success_count)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn run_binary(
     plugin_type: String,
     plugin_name: String,
@@ -206,7 +216,7 @@ pub fn run_binary(
     }))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn font_list() -> Result<Vec<String>, Error> {
     use font_kit::source::SystemSource;
     let source = SystemSource::new();

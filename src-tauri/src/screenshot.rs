@@ -1,6 +1,8 @@
 use log::info;
 
-#[tauri::command]
+// 整屏抓图 + PNG 编码是几百毫秒量级的活，必须带 (async) 丢到阻塞线程池，
+// 否则会在 UI 线程上跑（原因见 cmd.rs 顶部说明）。
+#[tauri::command(async)]
 pub fn screenshot(x: i32, y: i32) {
     use crate::APP;
     use dirs::cache_dir;

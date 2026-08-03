@@ -90,10 +90,15 @@ async fn webdav_put(
     zip_path: &std::path::Path,
 ) -> Result<(), Error> {
     create_backup_zip(zip_path)?;
-    client
+    let result = client
         .put(&format!("/{}", name), std::fs::read(zip_path)?)
         .await
-        .map_err(|e| Error::Error(format!("WebDav Put Error: {}", e).into()))
+        .map_err(|e| Error::Error(format!("WebDav Put Error: {}", e).into()));
+    // 传完就删。这个 zip 是打给上传用的中间产物，留在配置目录里只是白占磁盘 ——
+    // 它用 Stored 不压缩，体积等于 config.json + history.db + plugins 之和。
+    // 失败也删：下一轮会重新打包，留着旧的反而容易被误当成有效备份。
+    let _ = std::fs::remove_file(zip_path);
+    result
 }
 
 /// 连接 `{url}/{folder}`，列出其中的 zip 备份并返回最新一个的文件名。

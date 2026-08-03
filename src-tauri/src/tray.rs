@@ -14,7 +14,8 @@ use tauri::{AppHandle, Manager};
 
 // Create the tray icon (called once in setup)
 pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = tray_menu_en(app, false, "disable");
+    // 启动时先用英文兜底建出来，紧接着 main.rs 会调 update_tray 按实际语言重建
+    let menu = build_tray_menu(app, tray_labels("en"), false, "disable");
     // 加载专用托盘图标（原 config trayIcon 的行为）：macOS 用单色模板 tray.ico，
     // 否则用 icon.ico/png。用 default_window_icon 会把彩色 app 图标当模板渲染成实心方块。
     #[cfg(target_os = "macos")]
@@ -84,20 +85,12 @@ pub fn update_tray(app_handle: tauri::AppHandle, mut language: String, mut copy_
         }
     };
 
-    let menu = match language.as_str() {
-        "en" => tray_menu_en(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "zh_cn" => tray_menu_zh_cn(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "zh_tw" => tray_menu_zh_tw(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "ja" => tray_menu_ja(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "ko" => tray_menu_ko(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "fr" => tray_menu_fr(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "de" => tray_menu_de(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "ru" => tray_menu_ru(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "pt_br" => tray_menu_pt_br(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "fa" => tray_menu_fa(&app_handle, enable_clipboard_monitor, &copy_mode),
-        "uk" => tray_menu_uk(&app_handle, enable_clipboard_monitor, &copy_mode),
-        _ => tray_menu_en(&app_handle, enable_clipboard_monitor, &copy_mode),
-    };
+    let menu = build_tray_menu(
+        &app_handle,
+        tray_labels(&language),
+        enable_clipboard_monitor,
+        &copy_mode,
+    );
 
     if let Some(tray) = app_handle.tray_by_id("main") {
         tray.set_menu(Some(menu)).unwrap();
@@ -209,740 +202,288 @@ fn on_quit_click(app: &AppHandle) {
     app.exit(0);
 }
 
-fn tray_menu_en(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "Input Translate")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor = CheckMenuItemBuilder::with_id("clipboard_monitor", "Clipboard Monitor")
-        .checked(clipboard_monitor)
-        .build(app)
-        .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "Source")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "Target")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "Source+Target")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "Disable")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "OCR Recognize")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "OCR Translate")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "Config").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "Check Update")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "View Log")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "Restart").build(app).unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "Quit").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "Auto Copy")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
+/// 一套托盘菜单文案。字段顺序即菜单顺序。
+///
+/// 原先每种语言各写一个 tray_menu_xx 函数，11 份除了 14 个字符串以外逐行相同，
+/// 占了这个文件 800 多行 —— 加一个菜单项要改 11 处，加一门语言要再抄一份。
+struct TrayLabels {
+    input_translate: &'static str,
+    clipboard_monitor: &'static str,
+    auto_copy: &'static str,
+    copy_source: &'static str,
+    copy_target: &'static str,
+    copy_source_target: &'static str,
+    copy_disable: &'static str,
+    ocr_recognize: &'static str,
+    ocr_translate: &'static str,
+    config: &'static str,
+    check_update: &'static str,
+    view_log: &'static str,
+    restart: &'static str,
+    quit: &'static str,
 }
 
-fn tray_menu_zh_cn(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "输入翻译")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor = CheckMenuItemBuilder::with_id("clipboard_monitor", "监听剪切板")
-        .checked(clipboard_monitor)
-        .build(app)
-        .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "原文")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "译文")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "原文+译文")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "关闭")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "文字识别")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "截图翻译")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "偏好设置").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "检查更新")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "查看日志")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "重启应用").build(app).unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "退出").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "自动复制")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
+/// app_language 取值 → 文案。en 必须排第一：未收录的语言按它兜底。
+const TRAY_LABELS: &[(&str, TrayLabels)] = &[
+    (
+        "en",
+        TrayLabels {
+            input_translate: "Input Translate",
+            clipboard_monitor: "Clipboard Monitor",
+            auto_copy: "Auto Copy",
+            copy_source: "Source",
+            copy_target: "Target",
+            copy_source_target: "Source+Target",
+            copy_disable: "Disable",
+            ocr_recognize: "OCR Recognize",
+            ocr_translate: "OCR Translate",
+            config: "Config",
+            check_update: "Check Update",
+            view_log: "View Log",
+            restart: "Restart",
+            quit: "Quit",
+        },
+    ),
+    (
+        "zh_cn",
+        TrayLabels {
+            input_translate: "输入翻译",
+            clipboard_monitor: "监听剪切板",
+            auto_copy: "自动复制",
+            copy_source: "原文",
+            copy_target: "译文",
+            copy_source_target: "原文+译文",
+            copy_disable: "关闭",
+            ocr_recognize: "文字识别",
+            ocr_translate: "截图翻译",
+            config: "偏好设置",
+            check_update: "检查更新",
+            view_log: "查看日志",
+            restart: "重启应用",
+            quit: "退出",
+        },
+    ),
+    (
+        "zh_tw",
+        TrayLabels {
+            input_translate: "輸入翻譯",
+            clipboard_monitor: "偵聽剪貼簿",
+            auto_copy: "自動複製",
+            copy_source: "原文",
+            copy_target: "譯文",
+            copy_source_target: "原文+譯文",
+            copy_disable: "關閉",
+            ocr_recognize: "文字識別",
+            ocr_translate: "截圖翻譯",
+            config: "偏好設定",
+            check_update: "檢查更新",
+            view_log: "查看日誌",
+            restart: "重啓程式",
+            quit: "退出",
+        },
+    ),
+    (
+        "ja",
+        TrayLabels {
+            input_translate: "翻訳を入力",
+            clipboard_monitor: "クリップボードを監視する",
+            auto_copy: "自動コピー",
+            copy_source: "原文",
+            copy_target: "訳文",
+            copy_source_target: "原文+訳文",
+            copy_disable: "閉じる",
+            ocr_recognize: "テキスト認識",
+            ocr_translate: "スクリーンショットの翻訳",
+            config: "プリファレンス設定",
+            check_update: "更新を確認する",
+            view_log: "ログを見る",
+            restart: "アプリの再起動",
+            quit: "退出する",
+        },
+    ),
+    (
+        "ko",
+        TrayLabels {
+            input_translate: "입력 번역",
+            clipboard_monitor: "감청 전단판",
+            auto_copy: "자동 복사",
+            copy_source: "원문",
+            copy_target: "번역문",
+            copy_source_target: "원문+번역문",
+            copy_disable: "닫기",
+            ocr_recognize: "문자인식",
+            ocr_translate: "스크린샷 번역",
+            config: "기본 설정",
+            check_update: "업데이트 확인",
+            view_log: "로그 보기",
+            restart: "응용 프로그램 다시 시작",
+            quit: "퇴출",
+        },
+    ),
+    (
+        "fr",
+        TrayLabels {
+            input_translate: "Traduction d'entrée",
+            clipboard_monitor: "Surveiller le presse-papiers",
+            auto_copy: "Copier automatiquement",
+            copy_source: "Source",
+            copy_target: "Cible",
+            copy_source_target: "Source+Cible",
+            copy_disable: "Désactiver",
+            ocr_recognize: "Reconnaissance de texte",
+            ocr_translate: "Traduction d'image",
+            config: "Paramètres",
+            check_update: "Vérifier les mises à jour",
+            view_log: "Voir le journal",
+            restart: "Redémarrer l'application",
+            quit: "Quitter",
+        },
+    ),
+    (
+        "de",
+        TrayLabels {
+            input_translate: "Eingabeübersetzung",
+            clipboard_monitor: "Zwischenablage überwachen",
+            auto_copy: "Automatisch kopieren",
+            copy_source: "Quelle",
+            copy_target: "Ziel",
+            copy_source_target: "Quelle+Ziel",
+            copy_disable: "Deaktivieren",
+            ocr_recognize: "Texterkennung",
+            ocr_translate: "Bildübersetzung",
+            config: "Einstellungen",
+            check_update: "Auf Updates prüfen",
+            view_log: "Protokoll anzeigen",
+            restart: "Anwendung neu starten",
+            quit: "Beenden",
+        },
+    ),
+    (
+        "ru",
+        TrayLabels {
+            input_translate: "Ввод перевода",
+            clipboard_monitor: "Следить за буфером обмена",
+            auto_copy: "Автоматическое копирование",
+            copy_source: "Источник",
+            copy_target: "Цель",
+            copy_source_target: "Источник+Цель",
+            copy_disable: "Отключить",
+            ocr_recognize: "Распознавание текста",
+            ocr_translate: "Перевод изображения",
+            config: "Настройки",
+            check_update: "Проверить обновления",
+            view_log: "Просмотр журнала",
+            restart: "Перезапустить приложение",
+            quit: "Выход",
+        },
+    ),
+    (
+        "fa",
+        TrayLabels {
+            input_translate: "متن",
+            clipboard_monitor: "گوش دادن به تخته برش",
+            auto_copy: "کپی خودکار",
+            copy_source: "منبع",
+            copy_target: "هدف",
+            copy_source_target: "منبع + هدف",
+            copy_disable: "متن",
+            ocr_recognize: "تشخیص متن",
+            ocr_translate: "ترجمه عکس",
+            config: "تنظیمات ترجیح",
+            check_update: "بررسی بروزرسانی",
+            view_log: "مشاهده گزارشات",
+            restart: "راه‌اندازی مجدد برنامه",
+            quit: "خروج",
+        },
+    ),
+    (
+        "pt_br",
+        TrayLabels {
+            input_translate: "Traduzir Entrada",
+            clipboard_monitor: "Monitorando a área de transferência",
+            auto_copy: "Copiar Automaticamente",
+            copy_source: "Origem",
+            copy_target: "Destino",
+            copy_source_target: "Origem+Destino",
+            copy_disable: "Desabilitar",
+            ocr_recognize: "Reconhecimento de Texto",
+            ocr_translate: "Tradução de Imagem",
+            config: "Configurações",
+            check_update: "Checar por Atualização",
+            view_log: "Exibir Registro",
+            restart: "Reiniciar aplicativo",
+            quit: "Sair",
+        },
+    ),
+    (
+        "uk",
+        TrayLabels {
+            input_translate: "Введення перекладу",
+            clipboard_monitor: "Стежити за буфером обміну",
+            auto_copy: "Автоматичне копіювання",
+            copy_source: "Джерело",
+            copy_target: "Мета",
+            copy_source_target: "Джерело+Мета",
+            copy_disable: "Відключивши",
+            ocr_recognize: "Розпізнавання тексту",
+            ocr_translate: "Переклад зображення",
+            config: "Настройка",
+            check_update: "Перевірити оновлення",
+            view_log: "Перегляд журналу",
+            restart: "Перезапустити додаток",
+            quit: "Вихід",
+        },
+    ),
+];
+
+fn tray_labels(language: &str) -> &'static TrayLabels {
+    TRAY_LABELS
+        .iter()
+        .find(|(code, _)| *code == language)
+        .map_or(&TRAY_LABELS[0].1, |(_, labels)| labels)
 }
 
-fn tray_menu_zh_tw(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "輸入翻譯")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor = CheckMenuItemBuilder::with_id("clipboard_monitor", "偵聽剪貼簿")
-        .checked(clipboard_monitor)
-        .build(app)
-        .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "原文")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "譯文")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "原文+譯文")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "關閉")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "文字識別")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "截圖翻譯")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "偏好設定").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "檢查更新")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "查看日誌")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "重啓程式").build(app).unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "退出").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "自動複製")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
-
-fn tray_menu_ja(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "翻訳を入力")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "クリップボードを監視する")
-            .checked(clipboard_monitor)
+fn build_tray_menu(
+    app: &AppHandle,
+    labels: &TrayLabels,
+    clipboard_monitor: bool,
+    copy_mode: &str,
+) -> Menu<Wry> {
+    let item = |id: &str, text: &str| MenuItemBuilder::with_id(id, text).build(app).unwrap();
+    let check = |id: &str, text: &str, checked: bool| {
+        CheckMenuItemBuilder::with_id(id, text)
+            .checked(checked)
             .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "原文")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "訳文")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "原文+訳文")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "閉じる")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "テキスト認識")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "スクリーンショットの翻訳")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "プリファレンス設定")
-        .build(app)
-        .unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "更新を確認する")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "ログを見る")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "アプリの再起動")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "退出する").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "自動コピー")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
+            .unwrap()
+    };
 
-fn tray_menu_ko(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "입력 번역")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor = CheckMenuItemBuilder::with_id("clipboard_monitor", "감청 전단판")
-        .checked(clipboard_monitor)
-        .build(app)
-        .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "원문")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "번역문")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "원문+번역문")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "닫기")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "문자인식")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "스크린샷 번역")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "기본 설정").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "업데이트 확인")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "로그 보기")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "응용 프로그램 다시 시작")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "퇴출").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "자동 복사")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
+    let auto_copy = SubmenuBuilder::new(app, labels.auto_copy)
+        .item(&check("copy_source", labels.copy_source, copy_mode == "source"))
+        .item(&check("copy_target", labels.copy_target, copy_mode == "target"))
+        .item(&check(
+            "copy_source_target",
+            labels.copy_source_target,
+            copy_mode == "source_target",
+        ))
         .separator()
-        .item(&copy_disable)
+        .item(&check("copy_disable", labels.copy_disable, copy_mode == "disable"))
         .build()
         .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
 
-fn tray_menu_fr(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "Traduction d'entrée")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "Surveiller le presse-papiers")
-            .checked(clipboard_monitor)
-            .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "Source")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "Cible")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "Source+Cible")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "Désactiver")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "Reconnaissance de texte")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "Traduction d'image")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "Paramètres").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "Vérifier les mises à jour")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "Voir le journal")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "Redémarrer l'application")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "Quitter").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "Copier automatiquement")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
     MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
+        .item(&item("input_translate", labels.input_translate))
+        .item(&check("clipboard_monitor", labels.clipboard_monitor, clipboard_monitor))
         .item(&auto_copy)
         .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
+        .item(&item("ocr_recognize", labels.ocr_recognize))
+        .item(&item("ocr_translate", labels.ocr_translate))
         .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
+        .item(&item("config", labels.config))
+        .item(&item("check_update", labels.check_update))
+        .item(&item("view_log", labels.view_log))
         .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
-
-fn tray_menu_de(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "Eingabeübersetzung")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "Zwischenablage überwachen")
-            .checked(clipboard_monitor)
-            .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "Quelle")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "Ziel")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "Quelle+Ziel")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "Deaktivieren")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "Texterkennung")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "Bildübersetzung")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "Einstellungen").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "Auf Updates prüfen")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "Protokoll anzeigen")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "Anwendung neu starten")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "Beenden").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "Automatisch kopieren")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
-
-fn tray_menu_ru(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "Ввод перевода")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "Следить за буфером обмена")
-            .checked(clipboard_monitor)
-            .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "Источник")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "Цель")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "Источник+Цель")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "Отключить")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "Распознавание текста")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "Перевод изображения")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "Настройки").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "Проверить обновления")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "Просмотр журнала")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "Перезапустить приложение")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "Выход").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "Автоматическое копирование")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
-
-fn tray_menu_fa(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "متن").build(app).unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "گوش دادن به تخته برش")
-            .checked(clipboard_monitor)
-            .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "منبع")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "هدف")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "منبع + هدف")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "متن")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "تشخیص متن")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "ترجمه عکس")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "تنظیمات ترجیح").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "بررسی بروزرسانی")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "مشاهده گزارشات")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "راه‌اندازی مجدد برنامه")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "خروج").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "کپی خودکار")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
-
-fn tray_menu_pt_br(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "Traduzir Entrada")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "Monitorando a área de transferência")
-            .checked(clipboard_monitor)
-            .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "Origem")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "Destino")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "Origem+Destino")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "Desabilitar")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "Reconhecimento de Texto")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "Tradução de Imagem")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "Configurações").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "Checar por Atualização")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "Exibir Registro")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "Reiniciar aplicativo")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "Sair").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "Copiar Automaticamente")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
-        .build()
-        .unwrap()
-}
-
-fn tray_menu_uk(app: &AppHandle, clipboard_monitor: bool, copy_mode: &str) -> Menu<Wry> {
-    let input_translate = MenuItemBuilder::with_id("input_translate", "Введення перекладу")
-        .build(app)
-        .unwrap();
-    let clipboard_monitor =
-        CheckMenuItemBuilder::with_id("clipboard_monitor", "Стежити за буфером обміну")
-            .checked(clipboard_monitor)
-            .build(app)
-            .unwrap();
-    let copy_source = CheckMenuItemBuilder::with_id("copy_source", "Джерело")
-        .checked(copy_mode == "source")
-        .build(app)
-        .unwrap();
-    let copy_target = CheckMenuItemBuilder::with_id("copy_target", "Мета")
-        .checked(copy_mode == "target")
-        .build(app)
-        .unwrap();
-    let copy_source_target = CheckMenuItemBuilder::with_id("copy_source_target", "Джерело+Мета")
-        .checked(copy_mode == "source_target")
-        .build(app)
-        .unwrap();
-    let copy_disable = CheckMenuItemBuilder::with_id("copy_disable", "Відключивши")
-        .checked(copy_mode == "disable")
-        .build(app)
-        .unwrap();
-    let ocr_recognize = MenuItemBuilder::with_id("ocr_recognize", "Розпізнавання тексту")
-        .build(app)
-        .unwrap();
-    let ocr_translate = MenuItemBuilder::with_id("ocr_translate", "Переклад зображення")
-        .build(app)
-        .unwrap();
-    let config = MenuItemBuilder::with_id("config", "Настройка").build(app).unwrap();
-    let check_update = MenuItemBuilder::with_id("check_update", "Перевірити оновлення")
-        .build(app)
-        .unwrap();
-    let view_log = MenuItemBuilder::with_id("view_log", "Перегляд журналу")
-        .build(app)
-        .unwrap();
-    let restart = MenuItemBuilder::with_id("restart", "Перезапустити додаток")
-        .build(app)
-        .unwrap();
-    let quit = MenuItemBuilder::with_id("quit", "Вихід").build(app).unwrap();
-    let auto_copy = SubmenuBuilder::new(app, "Автоматичне копіювання")
-        .item(&copy_source)
-        .item(&copy_target)
-        .item(&copy_source_target)
-        .separator()
-        .item(&copy_disable)
-        .build()
-        .unwrap();
-    MenuBuilder::new(app)
-        .item(&input_translate)
-        .item(&clipboard_monitor)
-        .item(&auto_copy)
-        .separator()
-        .item(&ocr_recognize)
-        .item(&ocr_translate)
-        .separator()
-        .item(&config)
-        .item(&check_update)
-        .item(&view_log)
-        .separator()
-        .item(&restart)
-        .item(&quit)
+        .item(&item("restart", labels.restart))
+        .item(&item("quit", labels.quit))
         .build()
         .unwrap()
 }

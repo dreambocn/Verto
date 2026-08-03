@@ -147,6 +147,8 @@ fn main() {
             }
             // Check Update
             check_update(app.handle().clone());
+            // 本地检测引擎的语言模型首次加载要 630ms，init_lang_detect 内部丢后台线程预热，
+            // 不占启动路径
             if let Some(engine) = get("translate_detect_engine") {
                 if engine.as_str().unwrap() == "local" {
                     init_lang_detect();

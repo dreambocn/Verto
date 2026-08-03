@@ -3,8 +3,11 @@
 pub enum Error {
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    // 必须带 Send + Sync：`#[tauri::command(async)]` 会把命令包进 async block 交给
+    // 线程池，返回值得能跨线程送。裸的 `Box<dyn Error>` 不满足，整个 Error 就不是 Send，
+    // 任何返回它的命令都没法改成异步执行。
     #[error(transparent)]
-    Error(#[from] Box<dyn std::error::Error>),
+    Error(#[from] Box<dyn std::error::Error + Send + Sync>),
     #[error(transparent)]
     Dav(#[from] reqwest_dav::Error),
     // reqwest_dav 0.2 起复用 reqwest 0.12，其 re_exports::reqwest::Error 与下方

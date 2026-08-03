@@ -550,18 +550,29 @@ fn translate_window() -> WebviewWindow {
 }
 
 pub fn selection_translate() {
-    use selection::get_text;
-    // Get Selected Text
-    let text = get_text();
-    if !text.trim().is_empty() {
-        let app_handle = APP.get().unwrap();
-        // Write into State
-        let state: tauri::State<StringWrapper> = app_handle.state();
-        state.0.lock().unwrap().replace_range(.., &text);
-    }
+    // 整段挪到后台线程。取词在 AX 拿不到选区时会回退到 osascript —— 那段 AppleScript
+    // 要起子进程、走 System Events、里面还写死了 delay 0.1，实测一次 1.6 秒。而全局热键
+    // 回调是 Carbon 装在 GetApplicationEventTarget() 上的，跑在主线程，同步等于把整个
+    // UI（已开的窗口、托盘、事件循环）冻住那么久。
+    //
+    // 顺序是硬约束，别改成「先把窗口开出来再取词」：AX 路径读的是系统级 focused
+    // element，osascript 回退路径是给最前台应用发 Cmd+C —— Verto 窗口一旦抢到焦点，
+    // 两条路径拿到的都会是 Verto 自己。取词必须先于建窗完成。
+    //
+    // 非主线程建窗是支持的：tauri-runtime-wry 的 send_user_message 会把请求投递给
+    // 事件循环并等回执（剪贴板监听那条路径本来就是这么建窗的）。
+    std::thread::spawn(|| {
+        let text = selection::get_text();
+        let Some(app_handle) = APP.get() else { return };
+        if !text.trim().is_empty() {
+            // Write into State
+            let state: tauri::State<StringWrapper> = app_handle.state();
+            state.0.lock().unwrap().replace_range(.., &text);
+        }
 
-    let window = translate_window();
-    window.emit("new_text", text).unwrap();
+        let window = translate_window();
+        window.emit("new_text", text).unwrap();
+    });
 }
 
 pub fn input_translate() {
@@ -653,87 +664,65 @@ fn screenshot_window() -> WebviewWindow {
     window
 }
 
-pub fn ocr_recognize() {
+/// 框选截图，成功后调用 `on_captured`。识别和截图翻译只差这个回调。
+///
+/// macOS 用系统自带的 screencapture；其余平台用自绘的截图窗口。
+fn capture_screen_then(on_captured: fn()) {
     #[cfg(target_os = "macos")]
     {
-        let app_handle = APP.get().unwrap();
-        let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-        app_cache_dir_path.push(&app_handle.config().identifier);
-        if !app_cache_dir_path.exists() {
-            // 创建目录
-            fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-        }
-        app_cache_dir_path.push("pot_screenshot_cut.png");
-
-        let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-        println!("Screenshot path: {}", path);
-        // 先删除旧截图：screencapture 在用户按 ESC 取消或直接点击不拖拽时，
-        // 退出码仍是 0 但不会写文件。若不删除旧文件，无法区分"本次截了图"与
-        // "用户取消后残留的上次截图"，会导致重复识别上次的截图。
-        let _ = fs::remove_file(&app_cache_dir_path);
-        if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
-            .arg("-i")
-            .arg("-r")
-            .arg(path)
-            .output()
-        {
-            // 用文件存在性判断而非退出码：实测 screencapture ESC 取消时退出码为 0
-            // 但不写文件，只有真正截图成功才会生成该文件
-            if app_cache_dir_path.exists() {
-                recognize_window();
-            } else {
-                warn!("screencapture cancelled, no file written");
+        // screencapture -i 一直阻塞到用户框完或按 ESC，可能是好几秒。热键回调和托盘
+        // 菜单回调都在主线程，同步等会把 UI 冻住整个框选过程，所以丢后台线程。
+        // 后续的建窗从非主线程发起没问题，见 selection_translate 的说明。
+        std::thread::spawn(move || {
+            let app_handle = APP.get().unwrap();
+            let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
+            app_cache_dir_path.push(&app_handle.config().identifier);
+            if !app_cache_dir_path.exists() {
+                // 创建目录
+                fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
             }
-        }
+            app_cache_dir_path.push("pot_screenshot_cut.png");
+
+            let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
+            info!("Screenshot path: {}", path);
+            // 先删除旧截图：screencapture 在用户按 ESC 取消或直接点击不拖拽时，
+            // 退出码仍是 0 但不会写文件。若不删除旧文件，无法区分"本次截了图"与
+            // "用户取消后残留的上次截图"，会导致重复识别上次的截图。
+            let _ = fs::remove_file(&app_cache_dir_path);
+            if std::process::Command::new("/usr/sbin/screencapture")
+                .arg("-i")
+                .arg("-r")
+                .arg(path)
+                .output()
+                .is_ok()
+            {
+                // 用文件存在性判断而非退出码：实测 screencapture ESC 取消时退出码为 0
+                // 但不写文件，只有真正截图成功才会生成该文件
+                if app_cache_dir_path.exists() {
+                    on_captured();
+                } else {
+                    warn!("screencapture cancelled, no file written");
+                }
+            }
+        });
     }
     #[cfg(not(target_os = "macos"))]
     {
         let window = screenshot_window();
         let window_ = window.clone();
         window.listen("success", move |event| {
-            recognize_window();
+            on_captured();
             window_.unlisten(event.id())
         });
     }
 }
-pub fn ocr_translate() {
-    #[cfg(target_os = "macos")]
-    {
-        let app_handle = APP.get().unwrap();
-        let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-        app_cache_dir_path.push(&app_handle.config().identifier);
-        if !app_cache_dir_path.exists() {
-            // 创建目录
-            fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-        }
-        app_cache_dir_path.push("pot_screenshot_cut.png");
 
-        let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
-        println!("Screenshot path: {}", path);
-        // 同 ocr_recognize：删除旧截图后用文件存在性判断
-        let _ = fs::remove_file(&app_cache_dir_path);
-        if let Ok(_output) = std::process::Command::new("/usr/sbin/screencapture")
-            .arg("-i")
-            .arg("-r")
-            .arg(path)
-            .output()
-        {
-            if app_cache_dir_path.exists() {
-                image_translate();
-            } else {
-                warn!("screencapture cancelled, no file written");
-            }
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let window = screenshot_window();
-        let window_ = window.clone();
-        window.listen("success", move |event| {
-            image_translate();
-            window_.unlisten(event.id())
-        });
-    }
+pub fn ocr_recognize() {
+    capture_screen_then(recognize_window);
+}
+
+pub fn ocr_translate() {
+    capture_screen_then(image_translate);
 }
 
 #[tauri::command(async)]
