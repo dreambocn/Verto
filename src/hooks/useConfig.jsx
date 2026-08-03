@@ -1,12 +1,23 @@
 import { useCallback, useEffect } from 'react';
 import { listen, emit } from '@tauri-apps/api/event';
 import { useGetState } from './useGetState';
-import { store } from '../utils/store';
+import { store, readConfigSync, updateConfigSnapshot } from '../utils/store';
 import { debounce } from '../utils';
 
 export const useConfig = (key, defaultValue, options = {}) => {
-    const [property, setPropertyState, getProperty] = useGetState(null);
+    // 启动时已把整个 config.json 读进快照，这里同步取初值：首帧就是真实值，
+    // 既省掉一次 store.get 往返，也没有 null → 真值的二次渲染。
+    // 快照未命中（首次运行、新增的配置项）时退回下面的异步读取。
+    const cached = readConfigSync(key) ?? null;
+    const [property, setPropertyState, getProperty] = useGetState(cached);
     const { sync = true } = options;
+
+    // 状态和快照必须成对更新，否则之后才挂载的组件会从快照读到旧值。
+    // 所有赋值路径都走这里，免得哪条路漏配对。
+    const apply = useCallback((v) => {
+        setPropertyState(v);
+        updateConfigSnapshot(key, v);
+    }, []);
 
     // 同步到Store (State -> Store)
     const syncToStore = useCallback(
@@ -22,30 +33,33 @@ export const useConfig = (key, defaultValue, options = {}) => {
     // 同步到State (Store -> State)
     const syncToState = useCallback((v) => {
         if (v !== null) {
-            setPropertyState(v);
+            apply(v);
         } else {
             store.get(key).then((v) => {
                 // v2 plugin-store 对缺失的 key 返回 undefined（v1 为 null），两者都视为"未设置"
                 if (v === null || v === undefined) {
-                    setPropertyState(defaultValue);
+                    apply(defaultValue);
                     store.set(key, defaultValue);
                     store.save();
                 } else {
-                    setPropertyState(v);
+                    apply(v);
                 }
             });
         }
     }, []);
 
     const setProperty = useCallback((v, forceSync = false) => {
-        setPropertyState(v);
+        apply(v);
         const isSync = forceSync || sync;
         isSync && syncToStore(v);
     }, []);
 
     // 初始化
     useEffect(() => {
-        syncToState(null);
+        // 快照命中时初值已经是对的，不必再读一次
+        if (cached === null) {
+            syncToState(null);
+        }
         const eventKey = key.replaceAll('.', '_').replaceAll('@', ':');
         const unlisten = listen(`${eventKey}_changed`, (e) => {
             syncToState(e.payload);

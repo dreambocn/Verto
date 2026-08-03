@@ -60,6 +60,20 @@ fn main() {
                     Target::new(TargetKind::LogDir { file_name: None }),
                     Target::new(TargetKind::Stdout),
                 ])
+                // 插件默认放行到 Trace，实测日志里 tao / hyper / sqlx 的 TRACE 占了
+                // 大半，每次建窗和每次翻译请求都在同步写盘。release 收到 Info，
+                // 这几个话痨 target 再单独压到 Warn；debug 构建保留 Debug 便于排查。
+                .level(if cfg!(debug_assertions) {
+                    log::LevelFilter::Debug
+                } else {
+                    log::LevelFilter::Info
+                })
+                .level_for("tao", log::LevelFilter::Warn)
+                .level_for("wry", log::LevelFilter::Warn)
+                .level_for("hyper", log::LevelFilter::Warn)
+                .level_for("hyper_util", log::LevelFilter::Warn)
+                .level_for("reqwest", log::LevelFilter::Warn)
+                .level_for("sqlx", log::LevelFilter::Warn)
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(
@@ -103,6 +117,8 @@ fn main() {
                 config_window();
             }
             app.manage(StringWrapper(Mutex::new("".to_string())));
+            // 预热系统外观查询（求值要 fork 子进程），别让它压在第一次建窗上
+            window::warm_theme_cache();
             // Create Tray
             create_tray(app.handle())?;
             // Update Tray Menu
@@ -147,6 +163,8 @@ fn main() {
                 clipboard_monitor.to_string(),
             )));
             start_clipboard_monitor(app.handle().clone());
+            // 后台定时检查配置变更并上传备份（仅 WebDav，默认关闭）
+            start_auto_backup();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

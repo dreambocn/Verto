@@ -10,12 +10,14 @@ import { Dropdown } from '@heroui/react';
 import { warn } from '@tauri-apps/plugin-log';
 import { Button } from '@heroui/react';
 import { Input } from '@heroui/react';
+import { Switch } from '@heroui/react';
 import { Card } from '@heroui/react';
 import { Avatar, Tooltip } from '@heroui/react';
 import React, { useEffect, useState } from 'react';
 
 import { useConfig, useToastStyle } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
+import { clampInput } from '../../../../utils';
 import MigrationModal from './MigrationModal';
 import * as webdav from './utils/webdav';
 import WebDavModal from './WebDavModal';
@@ -27,6 +29,9 @@ let refreshTimer = null;
 
 export default function Backup() {
     const [backupType, setBackupType] = useConfig('backup_type', 'webdav');
+    // 自动备份：后台定时检查 config.json 的修改时间，变了就上传（仅 WebDav）
+    const [autoBackupEnable, setAutoBackupEnable] = useConfig('auto_backup_enable', false);
+    const [autoBackupInterval, setAutoBackupInterval] = useConfig('auto_backup_interval', 30);
     const [davUserName, setDavUserName] = useConfig('webdav_username', '');
     const [davPassword, setDavPassword] = useConfig('webdav_password', '');
     const [davUrl, setDavUrl] = useConfig('webdav_url', '');
@@ -94,14 +99,7 @@ export default function Backup() {
                 onWebDavListOpen();
                 break;
             case 'local':
-                local.get().then(
-                    () => {
-                        toast.success(t('config.backup.load_success'), { style: toastStyle });
-                    },
-                    (e) => {
-                        toast.error(e.toString(), { style: toastStyle });
-                    }
-                );
+                onImportFile();
                 break;
             case 'aliyun':
                 if (aliyunAccessToken === '') {
@@ -116,27 +114,20 @@ export default function Backup() {
         }
     };
 
-    const onExportFile = () => {
-        local.backup().then(
+    // 备份/恢复的结果处理都是"成功弹一条、失败弹错误"，收敛成一处
+    const runBackupTask = (task, successKey) =>
+        task.then(
             () => {
-                toast.success(t('config.backup.backup_success'), { style: toastStyle });
+                toast.success(t(successKey), { style: toastStyle });
             },
             (e) => {
                 toast.error(e.toString(), { style: toastStyle });
             }
         );
-    };
 
-    const onImportFile = () => {
-        local.get().then(
-            () => {
-                toast.success(t('config.backup.load_success'), { style: toastStyle });
-            },
-            (e) => {
-                toast.error(e.toString(), { style: toastStyle });
-            }
-        );
-    };
+    const onExportFile = () => runBackupTask(local.backup(), 'config.backup.backup_success');
+
+    const onImportFile = () => runBackupTask(local.get(), 'config.backup.load_success');
 
     const pollingStatus = async (sid) => {
         refreshTimer = setInterval(async () => {
@@ -337,6 +328,36 @@ export default function Backup() {
                     accessToken={aliyunAccessToken}
                     // refreshToken={aliyunRefreshToken}
                 />
+            </Card>
+            {/* 自动备份只支持 WebDav：aliyun 的上传流程在前端且 token 会过期，
+                local 要弹文件对话框选路径，都没法后台无人值守地跑 */}
+            <Card className={`mb-[10px] ${backupType !== 'webdav' ? 'hidden' : ''}`}>
+                <CardBody>
+                    <div className='config-item'>
+                        <h3 className='my-auto'>{t('config.backup.auto_backup.title')}</h3>
+                        {autoBackupEnable !== null && (
+                            <Switch
+                                isSelected={autoBackupEnable}
+                                onValueChange={(v) => {
+                                    setAutoBackupEnable(v);
+                                }}
+                            />
+                        )}
+                    </div>
+                    <div className={`config-item ${!autoBackupEnable ? 'hidden' : ''}`}>
+                        <h3 className='my-auto'>{t('config.backup.auto_backup.interval')}</h3>
+                        {autoBackupInterval !== null && (
+                            <Input
+                                type='number'
+                                variant='bordered'
+                                value={autoBackupInterval}
+                                labelPlacement='outside-left'
+                                onValueChange={(v) => setAutoBackupInterval(clampInput(v, 1440))}
+                                className='max-w-[100px]'
+                            />
+                        )}
+                    </div>
+                </CardBody>
             </Card>
             <Card className='mb-[10px]'>
                 <CardBody>

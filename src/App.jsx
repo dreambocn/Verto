@@ -6,7 +6,6 @@ import React, { lazy, Suspense, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 
 import { openDevtools } from './utils/tauri-commands';
-import { store } from './utils/store';
 import { useConfig } from './hooks';
 import './style.css';
 import './i18n';
@@ -36,10 +35,6 @@ export default function App() {
     const [appFontSize] = useConfig('app_font_size', 16);
     const { setTheme } = useTheme();
     const { i18n } = useTranslation();
-
-    useEffect(() => {
-        store.reload();
-    }, []);
 
     useEffect(() => {
         if (devMode !== null && devMode) {

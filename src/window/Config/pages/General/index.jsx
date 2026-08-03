@@ -10,7 +10,6 @@ import { Dropdown } from '@heroui/react';
 import { info } from '@tauri-apps/plugin-log';
 import { Button } from '@heroui/react';
 import { Switch } from '@heroui/react';
-import 'flag-icons/css/flag-icons.min.css';
 import { Input } from '@heroui/react';
 import { Card } from '@heroui/react';
 import { useTheme } from 'next-themes';
@@ -18,8 +17,9 @@ import { useTheme } from 'next-themes';
 import { fontList as getFontList, updateTray } from '../../../../utils/tauri-commands';
 
 import { useConfig } from '../../../../hooks/useConfig';
-import { LanguageFlag } from '../../../../utils/language';
+import Flag from '../../../../components/Flag';
 import { useToastStyle } from '../../../../hooks';
+import { clampInput } from '../../../../utils';
 import { osType } from '../../../../utils/env';
 
 let timer = null;
@@ -36,6 +36,9 @@ export default function General() {
     const [appFontSize, setAppFontSize] = useConfig('app_font_size', 16);
     const [transparent, setTransparent] = useConfig('transparent', true);
     const [devMode, setDevMode] = useConfig('dev_mode', false);
+    // 关闭窗口后如何处置 WebView：永久保留（唤起最快）/ 延时销毁 / 立即销毁（占用最小）
+    const [windowKeepAliveMode, setWindowKeepAliveMode] = useConfig('window_keep_alive_mode', 'timeout');
+    const [windowKeepAliveTimeout, setWindowKeepAliveTimeout] = useConfig('window_keep_alive_timeout', 300);
     const [trayClickEvent, setTrayClickEvent] = useConfig('tray_click_event', 'config');
     const [proxyEnable, setProxyEnable] = useConfig('proxy_enable', false);
     const [proxyHost, setProxyHost] = useConfig('proxy_host', '');
@@ -157,7 +160,7 @@ export default function General() {
                                 <DropdownTrigger>
                                     <Button
                                         variant='bordered'
-                                        startContent={<span className={`fi fi-${LanguageFlag[appLanguage]}`} />}
+                                        startContent={<Flag language={appLanguage} />}
                                     >
                                         {languageName[appLanguage]}
                                     </Button>
@@ -171,120 +174,16 @@ export default function General() {
                                         updateTray(key, '');
                                     }}
                                 >
-                                    <DropdownItem
-                                        key='zh_cn'
-                                        startContent={<span className={`fi fi-${LanguageFlag.zh_cn}`} />}
-                                    >
-                                        简体中文
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='zh_tw'
-                                        startContent={<span className={`fi fi-${LanguageFlag.zh_cn}`} />}
-                                    >
-                                        繁體中文
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='en'
-                                        startContent={<span className={`fi fi-${LanguageFlag.en}`} />}
-                                    >
-                                        English
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ja'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ja}`} />}
-                                    >
-                                        日本語
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ko'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ko}`} />}
-                                    >
-                                        한국어
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='fr'
-                                        startContent={<span className={`fi fi-${LanguageFlag.fr}`} />}
-                                    >
-                                        Français
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='de'
-                                        startContent={<span className={`fi fi-${LanguageFlag.de}`} />}
-                                    >
-                                        Deutsch
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='es'
-                                        startContent={<span className={`fi fi-${LanguageFlag.es}`} />}
-                                    >
-                                        Español
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ru'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ru}`} />}
-                                    >
-                                        Русский
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='it'
-                                        startContent={<span className={`fi fi-${LanguageFlag.it}`} />}
-                                    >
-                                        Italiano
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='tr'
-                                        startContent={<span className={`fi fi-${LanguageFlag.tr}`} />}
-                                    >
-                                        Türkçe
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='pt_pt'
-                                        startContent={<span className={`fi fi-${LanguageFlag.pt_pt}`} />}
-                                    >
-                                        Português
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='pt_br'
-                                        startContent={<span className={`fi fi-${LanguageFlag.pt_br}`} />}
-                                    >
-                                        Português (Brasil)
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='nb_no'
-                                        startContent={<span className={`fi fi-${LanguageFlag.nb_no}`} />}
-                                    >
-                                        Norsk Bokmål
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='nn_no'
-                                        startContent={<span className={`fi fi-${LanguageFlag.nn_no}`} />}
-                                    >
-                                        Norsk Nynorsk
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='fa'
-                                        startContent={<span className={`fi fi-${LanguageFlag.fa}`} />}
-                                    >
-                                        فارسی
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='uk'
-                                        startContent={<span className={`fi fi-${LanguageFlag.uk}`} />}
-                                    >
-                                        Українська
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='ar'
-                                        startContent={<span className={`fi fi-${LanguageFlag.ar}`} />}
-                                    >
-                                        العربية
-                                    </DropdownItem>
-                                    <DropdownItem
-                                        key='he'
-                                        startContent={<span className={`fi fi-${LanguageFlag.he}`} />}
-                                    >
-                                        עִבְרִית
-                                    </DropdownItem>
+                                    {/* 逐项手写会让"加一门语言"和"换图标实现"都变成 19 处改动，
+                                        直接由 languageName 驱动 */}
+                                    {Object.entries(languageName).map(([code, name]) => (
+                                        <DropdownItem
+                                            key={code}
+                                            startContent={<Flag language={code} />}
+                                        >
+                                            {name}
+                                        </DropdownItem>
+                                    ))}
                                 </DropdownMenu>
                             </Dropdown>
                         )}
@@ -467,6 +366,47 @@ export default function General() {
                                     <DropdownItem key='disable'>{t('config.general.event.disable')}</DropdownItem>
                                 </DropdownMenu>
                             </Dropdown>
+                        )}
+                    </div>
+                    <div className='config-item'>
+                        <h3 className='my-auto'>{t('config.general.window_keep_alive.title')}</h3>
+                        {windowKeepAliveMode !== null && (
+                            <Dropdown>
+                                <DropdownTrigger>
+                                    <Button variant='bordered'>
+                                        {t(`config.general.window_keep_alive.mode.${windowKeepAliveMode}`)}
+                                    </Button>
+                                </DropdownTrigger>
+                                <DropdownMenu
+                                    aria-label='window keep alive mode'
+                                    onAction={(key) => {
+                                        setWindowKeepAliveMode(key);
+                                    }}
+                                >
+                                    <DropdownItem key='forever'>
+                                        {t('config.general.window_keep_alive.mode.forever')}
+                                    </DropdownItem>
+                                    <DropdownItem key='timeout'>
+                                        {t('config.general.window_keep_alive.mode.timeout')}
+                                    </DropdownItem>
+                                    <DropdownItem key='immediate'>
+                                        {t('config.general.window_keep_alive.mode.immediate')}
+                                    </DropdownItem>
+                                </DropdownMenu>
+                            </Dropdown>
+                        )}
+                    </div>
+                    <div className={`config-item ${windowKeepAliveMode !== 'timeout' && 'hidden'}`}>
+                        <h3 className='my-auto'>{t('config.general.window_keep_alive.timeout')}</h3>
+                        {windowKeepAliveTimeout !== null && (
+                            <Input
+                                type='number'
+                                variant='bordered'
+                                value={windowKeepAliveTimeout}
+                                labelPlacement='outside-left'
+                                onValueChange={(v) => setWindowKeepAliveTimeout(clampInput(v, 3600))}
+                                className='max-w-[100px]'
+                            />
                         )}
                     </div>
                     <div className={`config-item ${osType === 'Darwin' && 'hidden'}`}>

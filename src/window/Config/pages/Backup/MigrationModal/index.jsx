@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { detectLegacy, migrateLegacy } from '../../../../../utils/tauri-commands';
 import { useToastStyle } from '../../../../../hooks';
-import { store } from '../../../../../utils/store';
+import { setConfig } from '../../../../../utils/store';
 
 /**
  * 老用户（pot-app）迁移弹窗。
@@ -14,7 +14,7 @@ import { store } from '../../../../../utils/store';
  * - `manual` 为 true 时是备份页的手动补救入口，需要二次确认（会覆盖当前 Verto 配置）。
  */
 export default function MigrationModal(props) {
-    const { isOpen, onOpenChange, manual = false } = props;
+    const { isOpen, onOpenChange, manual = false, detection: presetDetection = null } = props;
     const [detection, setDetection] = useState(null);
     const [selected, setSelected] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -31,12 +31,17 @@ export default function MigrationModal(props) {
             return;
         }
         // 弹窗展示过就打标记，无论用户最终确认还是跳过，都不再重复打扰
-        store.set('migration_prompted', true).then(() => store.save());
+        void setConfig('migration_prompted', true);
+        // 首启路径下 Config 已经探测过并把结果传了进来，别再扫一遍旧配置目录；
+        // 备份页的手动入口没有预探测结果，才自己查
+        if (presetDetection) {
+            applyDetection(presetDetection);
+            return;
+        }
         setLoading(true);
         detectLegacy().then(
             (v) => {
-                setDetection(v);
-                setSelected([...(v.local_available ? ['local'] : []), ...(v.webdav_available ? ['webdav'] : [])]);
+                applyDetection(v);
                 setLoading(false);
             },
             (e) => {
@@ -45,6 +50,11 @@ export default function MigrationModal(props) {
             }
         );
     }, [isOpen]);
+
+    const applyDetection = (v) => {
+        setDetection(v);
+        setSelected([...(v.local_available ? ['local'] : []), ...(v.webdav_available ? ['webdav'] : [])]);
+    };
 
     const toggleSource = (key, checked) => {
         setSelected(checked ? [...selected, key] : selected.filter((v) => v !== key));

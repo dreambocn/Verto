@@ -1,4 +1,7 @@
+use std::collections::HashMap;
 use std::fs;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use crate::config::get;
 use crate::config::set;
@@ -6,6 +9,7 @@ use crate::StringWrapper;
 use crate::APP;
 use dirs::cache_dir;
 use log::{info, warn};
+use once_cell::sync::Lazy;
 use tauri::Emitter;
 #[cfg(not(target_os = "macos"))]
 use tauri::Listener;
@@ -15,6 +19,315 @@ use tauri::WebviewUrl;
 use tauri::WebviewWindow;
 use tauri::WebviewWindowBuilder;
 // Tauri v2 的 WebviewWindow 内置 set_shadow，无需第三方 window-shadows crate。
+
+// ============================ 窗口复用与空闲回收 ============================
+//
+// 高频窗口（翻译、识别）每次关闭都销毁 WebView 的话，下次唤起要重新拉起一整套
+// WebView 进程 + 重新加载前端，实测约 2 秒。这里改成关闭时只 hide 不 destroy，
+// 下次唤起直接复用；但一直留着又会白白占住 WebView 的内存，所以隐藏满
+// WINDOW_IDLE_RECLAIM 之后再真正销毁，把内存还回去。
+
+/// 参与复用的窗口。其余窗口（config / updater / screenshot）都是低频且需要全新
+/// 状态，保持"关闭即销毁"。
+const REUSABLE_WINDOWS: [&str; 2] = ["translate", "recognize"];
+
+/// 窗口隐藏后闲置多久销毁的默认值。5 分钟：连续使用期间次次秒开，离开工作后内存回落。
+const DEFAULT_KEEP_ALIVE_TIMEOUT: u64 = 300;
+
+/// 保活时长的可选范围。下限 5 秒是因为再短就等于不保活，不如直接关掉开关；
+/// 上限 1 小时避免误填一个大数导致 WebView 实质常驻。
+const KEEP_ALIVE_TIMEOUT_RANGE: std::ops::RangeInclusive<i64> = 5..=3600;
+
+/// 回收线程单次 sleep 的上限。即使离到期还很久也会周期性醒来，好让「中途关掉保活」
+/// 「把时长改短」这类改动在秒级生效，而不是等满隐藏那一刻算出的时长。
+const RECLAIM_POLL_INTERVAL: Duration = Duration::from_secs(30);
+
+/// label -> 该窗口最近一次被隐藏的时刻。窗口被重新使用时移除，回收线程据此放弃。
+static HIDDEN_SINCE: Lazy<Mutex<HashMap<String, Instant>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// 关闭窗口后怎么处置这个 WebView。
+#[derive(PartialEq, Clone, Copy)]
+enum KeepAliveMode {
+    /// 一直留着。唤起最快，代价是 WebView 常驻；不过闲置期间系统会把它的内存压缩
+    /// 到接近零物理占用，真正吃内存的是活跃使用的那段时间。
+    Forever,
+    /// 关掉就销毁。占用最小，每次唤起都要重建 WebView。
+    Immediate,
+    /// 先留着，闲置超过 window_keep_alive_timeout 再销毁。
+    Timeout,
+}
+
+/// 读取处置方式。每次用到都重新读，配置改完立即生效，不必重启。
+fn keep_alive_mode() -> KeepAliveMode {
+    match get("window_keep_alive_mode")
+        .and_then(|v| v.as_str().map(str::to_string))
+        .as_deref()
+    {
+        Some("forever") => KeepAliveMode::Forever,
+        Some("immediate") => KeepAliveMode::Immediate,
+        _ => KeepAliveMode::Timeout,
+    }
+}
+
+/// 隐藏的窗口闲置多久后销毁。每次用到都重新读，配置改完立即生效，不必重启。
+fn keep_alive_timeout() -> Duration {
+    let secs = get("window_keep_alive_timeout")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(DEFAULT_KEEP_ALIVE_TIMEOUT as i64)
+        .clamp(*KEEP_ALIVE_TIMEOUT_RANGE.start(), *KEEP_ALIVE_TIMEOUT_RANGE.end());
+    Duration::from_secs(secs as u64)
+}
+
+/// 标记窗口重新投入使用，取消待执行的回收。
+fn mark_window_active(label: &str) {
+    HIDDEN_SINCE.lock().unwrap().remove(label);
+}
+
+/// 隐藏窗口并安排空闲回收。每个 label 最多有一个回收线程：已有线程在守时只刷新
+/// 时间戳，线程醒来后会读到新值并继续等待。
+fn hide_and_schedule_reclaim(window: &WebviewWindow) {
+    let label = window.label().to_string();
+    let _ = window.hide();
+
+    let already_pending = {
+        let mut map = HIDDEN_SINCE.lock().unwrap();
+        let pending = map.contains_key(&label);
+        map.insert(label.clone(), Instant::now());
+        pending
+    };
+    if already_pending {
+        return;
+    }
+
+    std::thread::spawn(move || loop {
+        // 每轮重读配置，中途改设置能在一个轮询周期内生效
+        let mode = keep_alive_mode();
+        let timeout = keep_alive_timeout();
+
+        // 判断到期与摘除 key 必须在同一次持锁内完成，避免与 mark_window_active 抢跑
+        let remaining = {
+            let mut map = HIDDEN_SINCE.lock().unwrap();
+            let waited = match map.get(&label) {
+                // 窗口已被重新使用，放弃本次回收
+                None => return,
+                Some(hidden_at) => hidden_at.elapsed(),
+            };
+            match mode {
+                // 永久保留：不回收，但线程继续守着 —— 用户中途改成销毁时还能接上。
+                // 窗口被重新使用时上面那个 None 分支会让线程退出，不会长期空转。
+                KeepAliveMode::Forever => Some(RECLAIM_POLL_INTERVAL),
+                // 中途切成立即销毁：不等了，马上回收
+                KeepAliveMode::Immediate => {
+                    map.remove(&label);
+                    None
+                }
+                KeepAliveMode::Timeout => {
+                    if waited >= timeout {
+                        map.remove(&label);
+                        None
+                    } else {
+                        Some((timeout - waited).min(RECLAIM_POLL_INTERVAL))
+                    }
+                }
+            }
+        };
+        if let Some(rest) = remaining {
+            std::thread::sleep(rest);
+            continue;
+        }
+
+        if let Some(app_handle) = APP.get() {
+            if let Some(window) = app_handle.get_webview_window(&label) {
+                // 兜底：窗口若已重新显示则不动它
+                if !window.is_visible().unwrap_or(true) {
+                    info!("Reclaiming idle window: {}", label);
+                    let _ = window.destroy();
+                }
+            }
+        }
+        return;
+    });
+}
+
+// ============================ 首屏显示兜底 ============================
+//
+// 窗口以 visible(false) 建出来，等前端内容渲染好了自己调 show()，这样不会先闪一下
+// webview 的白底。代价是前端一旦起不来，窗口就永远不出现，连右键 Inspect Element
+// 都没得点。这里兜底：超时后窗口仍不可见就强制显示。
+
+/// 等前端自己 show 的时长。前端冷启动约 2 秒，留一点余量；即使在慢机器上提前触发，
+/// 后果也只是先看到白底（等同于改造前 visible(true) 的表现），不会更差。
+const WINDOW_SHOW_FALLBACK: Duration = Duration::from_secs(3);
+
+/// 该窗口是否被配置成「翻译/识别完成后不显示窗口」。这类窗口是前端主动 hide 的，
+/// 不能被兜底逻辑弹出来。
+fn window_hidden_by_config(label: &str) -> bool {
+    let key = match label {
+        "translate" => "translate_hide_window",
+        "recognize" => "recognize_hide_window",
+        _ => return false,
+    };
+    get(key).and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+/// 安排首屏显示兜底。只在窗口新建时挂一次。
+fn schedule_show_fallback(window: &WebviewWindow) {
+    let label = window.label().to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(WINDOW_SHOW_FALLBACK);
+
+        let window = match APP.get().and_then(|app| app.get_webview_window(&label)) {
+            Some(w) => w,
+            None => return,
+        };
+        if window.is_visible().unwrap_or(true) {
+            return;
+        }
+        // 走过 CloseRequested 说明前端是活的、用户已经主动关掉了，别把它弹回来
+        if HIDDEN_SINCE.lock().unwrap().contains_key(&label) {
+            return;
+        }
+        if window_hidden_by_config(&label) {
+            return;
+        }
+
+        warn!(
+            "Window {} still hidden after {:?}, forcing show. Frontend may have failed to start.",
+            label, WINDOW_SHOW_FALLBACK
+        );
+        let _ = window.show();
+        let _ = window.set_focus();
+    });
+}
+
+/// 新建窗口时的初始几何。
+///
+/// 不给的话窗口会先落在显示器左上角、用 Tauri 的默认尺寸，等建完再 set_size +
+/// set_position 挪过去 —— 中间隔着十几毫秒的错位状态。虽然眼下 visible(false)
+/// 把它藏住了，但这个中间态很脆：兜底 show 一旦撞进来，或者哪天有人把窗口改回
+/// 建出来就可见，用户就会看到窗口先在角落闪一下再飞过来。直接一次建到位。
+///
+/// 两个字段都是**逻辑**像素 —— Tauri builder 的 position/inner_size 收的是逻辑值，
+/// 而 monitor.position()/size() 给的是物理值，换算别漏。
+struct InitialGeometry {
+    position: (f64, f64),
+    size: (f64, f64),
+}
+
+/// 系统是否处于深色模式。查一次就缓存：只用于决定窗口首帧底色，值得不了每次建窗
+/// 都去 spawn 一个进程。代价是用户中途切换系统外观后要重启应用才更新底色。
+///
+/// 求值要 fork 一个 `defaults` 子进程（几十毫秒），别让它落在建窗热路径上 ——
+/// 启动时用 warm_theme_cache() 在后台先算好。
+static SYSTEM_PREFERS_DARK: Lazy<bool> = Lazy::new(|| {
+    #[cfg(target_os = "macos")]
+    {
+        // 浅色模式下这个 key 不存在，命令返回非零，正好落到 false
+        std::process::Command::new("defaults")
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "Dark")
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+});
+
+/// 在后台预热系统外观缓存，免得第一次建窗时同步等一个子进程。
+pub fn warm_theme_cache() {
+    std::thread::spawn(|| {
+        let _ = *SYSTEM_PREFERS_DARK;
+    });
+}
+
+/// 窗口首帧的底色，取自 tailwind.config.cjs 里两套主题的 background。
+fn theme_background_color() -> tauri::utils::config::Color {
+    let dark = match get("app_theme").and_then(|v| v.as_str().map(str::to_string)) {
+        Some(t) if t == "dark" => true,
+        Some(t) if t == "light" => false,
+        // "system" 或未设置
+        _ => *SYSTEM_PREFERS_DARK,
+    };
+    if dark {
+        tauri::utils::config::Color(0x20, 0x20, 0x20, 0xff)
+    } else {
+        tauri::utils::config::Color(0xff, 0xff, 0xff, 0xff)
+    }
+}
+
+/// 显示器可用区域在逻辑坐标系（points）下的边界：(left, top, right, bottom)。
+///
+/// 用 work_area 而不是 size：后者是整块屏，按它夹取会把窗口推到菜单栏底下或让
+/// Dock 压住窗口下沿。
+///
+/// monitor 给的是物理值（= points × 该屏缩放比），而鼠标位置、builder 的
+/// position/inner_size、以及配置里存的窗口位置尺寸全都是 points。多屏下每块屏的
+/// 缩放比可能不同（内置 Retina 是 2、外接屏常是 1），所以换算必须用这块屏自己的
+/// scale_factor —— 早先把鼠标的 points 直接当物理值和 monitor 混算，在 scale 为 1
+/// 的屏上碰巧相等看不出问题，到 Retina 屏上落点就整个偏掉。
+fn monitor_logical_bounds(monitor: &Monitor) -> (f64, f64, f64, f64) {
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let left = area.position.x as f64 / scale;
+    let top = area.position.y as f64 / scale;
+    (
+        left,
+        top,
+        left + area.size.width as f64 / scale,
+        top + area.size.height as f64 / scale,
+    )
+}
+
+/// 鼠标当前的位置（逻辑坐标 points —— macOS 下 CGEvent 给的就是 points），
+/// 取不到时退回 (0, 0)。
+fn current_mouse_position() -> (i32, i32) {
+    use mouse_position::mouse_position::Mouse;
+    match Mouse::get_mouse_position() {
+        Mouse::Position { x, y } => (x, y),
+        Mouse::Error => {
+            warn!("Mouse position not found, using (0, 0) as default");
+            (0, 0)
+        }
+    }
+}
+
+/// 在鼠标所在显示器上居中的初始几何（全程 points）。
+fn centered_geometry(size: (f64, f64)) -> InitialGeometry {
+    let mouse = current_mouse_position();
+    let monitor = get_current_monitor(mouse.0, mouse.1);
+    let (left, top, right, bottom) = monitor_logical_bounds(&monitor);
+    InitialGeometry {
+        position: (
+            left + (right - left - size.0) / 2.0,
+            top + (bottom - top - size.1) / 2.0,
+        ),
+        size,
+    }
+}
+
+/// 鼠标在翻译窗口内的落点（逻辑像素，相对窗口左上角）。
+///
+/// 对准源文本输入框的文字起始处，窗口一出来鼠标就在输入区里，抬手就能改写要翻译的
+/// 内容；同时也避开了 CardFooter 上的翻译按钮 —— 原来窗口的角是贴着鼠标放的，靠近
+/// 屏幕右/下边缘触发翻转时右下角落在鼠标底下，正好压住按钮。
+///
+/// 数值来自 Translate 窗口布局：纵向是顶部工具条 35 + Card 的 mt 1 + CardBody 的
+/// padding 12 = 48；横向是内容区 px-8 + CardBody padding 12 = 20。布局改了要同步。
+const CURSOR_ANCHOR: (f64, f64) = (20.0, 48.0);
+
+/// build_window 的结果状态，决定调用方要不要重算尺寸和位置。
+#[derive(PartialEq)]
+enum WindowState {
+    /// 本次新建，前端尚未加载
+    Created,
+    /// 复用了一个隐藏中的窗口，需要重新定位，由前端在收到事件后显示
+    Restored,
+    /// 复用了当前就在屏幕上的窗口，保持原位
+    Visible,
+}
 
 // Get monitor where the mouse is currently located
 //
@@ -37,40 +350,61 @@ fn get_current_monitor(x: i32, y: i32) -> Monitor {
 }
 
 // Creating a window on the mouse monitor
-fn build_window(label: &str, title: &str) -> (WebviewWindow, bool) {
-    use mouse_position::mouse_position::{Mouse, Position};
-
-    let mouse_position = match Mouse::get_mouse_position() {
-        Mouse::Position { x, y } => Position { x, y },
-        Mouse::Error => {
-            warn!("Mouse position not found, using (0, 0) as default");
-            Position { x: 0, y: 0 }
-        }
-    };
-    let current_monitor = get_current_monitor(mouse_position.x, mouse_position.y);
-    let position = current_monitor.position();
-
+fn build_window(
+    label: &str,
+    title: &str,
+    geometry: Option<InitialGeometry>,
+) -> (WebviewWindow, WindowState) {
     let app_handle = APP.get().unwrap();
     match app_handle.get_webview_window(label) {
         Some(v) => {
             info!("Window existence: {}", label);
-            v.set_focus().unwrap();
-            (v, true)
+            mark_window_active(label);
+            if v.is_visible().unwrap_or(true) {
+                v.set_focus().unwrap();
+                (v, WindowState::Visible)
+            } else {
+                // 隐藏的窗口还停在上次的位置，由调用方按各自的规则重新摆放。
+                // 不在这里 show：交给前端，它才知道 hide_window 之类的配置。
+                info!("Restoring hidden window: {}", label);
+                (v, WindowState::Restored)
+            }
         }
         None => {
             info!("Window not existence, Creating new window: {}", label);
+            let (position, size) = match geometry {
+                Some(g) => (g.position, Some(g.size)),
+                None => {
+                    // 只有没给初始几何的窗口（截图窗）才需要现查显示器：落到鼠标
+                    // 所在屏的左上角，由调用方随后自己摆放。
+                    let mouse = current_mouse_position();
+                    let monitor = get_current_monitor(mouse.0, mouse.1);
+                    let (left, top, _, _) = monitor_logical_bounds(&monitor);
+                    ((left, top), None)
+                }
+            };
+
             let mut builder = WebviewWindowBuilder::new(
                 app_handle,
                 label,
                 WebviewUrl::App("index.html".into()),
             )
-            .position(position.x.into(), position.y.into())
+            .position(position.0, position.1)
             .additional_browser_args("--disable-web-security")
             .focused(true)
             .title(title)
-            // v2 下先让窗口可见（原 visible(false) 依赖前端渲染后调 show()，
-            // 若前端启动异常会导致窗口永不显示、且无法打开 DevTools 调试）
-            .visible(true);
+            // 窗口建好后先不可见，由前端在内容渲染完成后调 show() 显出来，
+            // 避免 webview 白底在内容加载前先闪一下。
+            // 异常兜底：见下方 schedule_show_fallback，前端崩溃时也能让窗口出来。
+            .visible(false)
+            // webview 在窗口显示前不会绘制首帧，show() 那一瞬间露出的是窗口自身的
+            // 背景色 —— macOS 上默认是白的，深色主题下就是一道白闪。这里预先铺上
+            // 主题底色，首帧画出来之前用户看到的就是接近成品的底色。
+            .background_color(theme_background_color());
+
+            if let Some((w, h)) = size {
+                builder = builder.inner_size(w, h);
+            }
 
             #[cfg(target_os = "macos")]
             {
@@ -88,42 +422,53 @@ fn build_window(label: &str, title: &str) -> (WebviewWindow, bool) {
                 // Tauri v2 内置窗口阴影（Windows/macOS 生效，Linux 无操作）
                 #[cfg(not(target_os = "linux"))]
                 let _ = window.set_shadow(true);
+
+                // 截图窗口不挂兜底：它在框选完成后会主动 hide 再做裁剪，
+                // 而且首次显示要等截图图片 onLoad，超时判断不适用。
+                schedule_show_fallback(&window);
             }
-            let _ = window.current_monitor();
-            (window, false)
+
+            if REUSABLE_WINDOWS.contains(&label) {
+                // 只捕获 label，不要捕获窗口本身：回调挂在窗口上，再持一份窗口的
+                // clone 就成了自引用，窗口句柄（连同 AppHandle）会一直活到进程结束。
+                let label = label.to_string();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        // 前端各处的 appWindow.close()（失焦、ESC、关闭按钮）都会走到这里。
+                        // 除"立即销毁"外都拦下来只隐藏，保住 WebView 以便下次秒开。
+                        if keep_alive_mode() == KeepAliveMode::Immediate {
+                            return;
+                        }
+                        if let Some(w) = APP.get().and_then(|app| app.get_webview_window(&label)) {
+                            api.prevent_close();
+                            hide_and_schedule_reclaim(&w);
+                        }
+                    }
+                });
+            }
+
+            (window, WindowState::Created)
         }
     }
 }
 
 pub fn config_window() {
-    let (window, _exists) = build_window("config", "Config");
+    let (window, state) = build_window("config", "Config", Some(centered_geometry((800.0, 600.0))));
     window
         .set_min_size(Some(tauri::LogicalSize::new(800, 400)))
         .unwrap();
-    window.set_size(tauri::LogicalSize::new(800, 600)).unwrap();
-    window.center().unwrap();
+    // 新建的窗口已按 centered_geometry 建到位，不必再算一次；复用已有窗口才需要归位
+    if state != WindowState::Created {
+        let _ = window.center();
+    }
     // macOS 是 Accessory 应用（见 main.rs 的 set_activation_policy），不参与常规激活，
     // 建窗时的 focused(true) 只会 makeKeyAndOrderFront，窗口出得来但不到最前。
     // set_focus 内部额外调 activateIgnoringOtherApps，才能把应用真正带到顶层。
     let _ = window.set_focus();
 }
 
-fn translate_window() -> WebviewWindow {
-    use mouse_position::mouse_position::{Mouse, Position};
-    // Mouse physical position
-    let mut mouse_position = match Mouse::get_mouse_position() {
-        Mouse::Position { x, y } => Position { x, y },
-        Mouse::Error => {
-            warn!("Mouse position not found, using (0, 0) as default");
-            Position { x: 0, y: 0 }
-        }
-    };
-    let (window, exists) = build_window("translate", "Translate");
-    if exists {
-        return window;
-    }
-    window.set_skip_taskbar(true).unwrap();
-    // Get Translate Window Size
+/// 翻译窗口的尺寸（逻辑像素），来自配置。
+fn translate_window_size() -> (f64, f64) {
     let width = match get("translate_window_width") {
         Some(v) => v.as_i64().unwrap(),
         None => {
@@ -138,72 +483,67 @@ fn translate_window() -> WebviewWindow {
             420
         }
     };
+    (width as f64, height as f64)
+}
 
-    let monitor = window.current_monitor().unwrap().unwrap();
-    let dpi = monitor.scale_factor();
-
-    window
-        .set_size(tauri::PhysicalSize::new(
-            (width as f64) * dpi,
-            (height as f64) * dpi,
-        ))
-        .unwrap();
-
+/// 算出翻译窗口该摆在哪（逻辑坐标 points）。
+///
+/// 跟随鼠标时把窗口摆成「鼠标正好落在源文本输入框里」（见 CURSOR_ANCHOR）；贴近
+/// 屏幕边缘放不下时整体平移回屏内，而不是翻到鼠标另一侧 —— 翻转会让锚点彻底失效，
+/// 平移只是让落点偏离一些。
+fn translate_window_position(
+    monitor: &Monitor,
+    mouse: (i32, i32),
+    size: (f64, f64),
+) -> (f64, f64) {
     let position_type = match get("translate_window_position") {
         Some(v) => v.as_str().unwrap().to_string(),
         None => "mouse".to_string(),
     };
 
-    match position_type.as_str() {
-        "mouse" => {
-            // Adjust window position
-            let monitor_size = monitor.size();
-            let monitor_size_width = monitor_size.width as f64;
-            let monitor_size_height = monitor_size.height as f64;
-            let monitor_position = monitor.position();
-            let monitor_position_x = monitor_position.x as f64;
-            let monitor_position_y = monitor_position.y as f64;
+    if position_type != "mouse" {
+        // 前端存这两个值时调过 toLogical，本来就是 points，直接用
+        let x = get("translate_window_position_x")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0) as f64;
+        let y = get("translate_window_position_y")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0) as f64;
+        return (x, y);
+    }
 
-            if mouse_position.x as f64 + width as f64 * dpi
-                > monitor_position_x + monitor_size_width
-            {
-                mouse_position.x -= (width as f64 * dpi) as i32;
-                if (mouse_position.x as f64) < monitor_position_x {
-                    mouse_position.x = monitor_position_x as i32;
-                }
-            }
-            if mouse_position.y as f64 + height as f64 * dpi
-                > monitor_position_y + monitor_size_height
-            {
-                mouse_position.y -= (height as f64 * dpi) as i32;
-                if (mouse_position.y as f64) < monitor_position_y {
-                    mouse_position.y = monitor_position_y as i32;
-                }
-            }
+    let (left, top, right, bottom) = monitor_logical_bounds(monitor);
 
-            window
-                .set_position(tauri::PhysicalPosition::new(
-                    mouse_position.x,
-                    mouse_position.y,
-                ))
-                .unwrap();
-        }
-        _ => {
-            let position_x = match get("translate_window_position_x") {
-                Some(v) => v.as_i64().unwrap(),
-                None => 0,
-            };
-            let position_y = match get("translate_window_position_y") {
-                Some(v) => v.as_i64().unwrap(),
-                None => 0,
-            };
-            window
-                .set_position(tauri::PhysicalPosition::new(
-                    (position_x as f64) * dpi,
-                    (position_y as f64) * dpi,
-                ))
-                .unwrap();
-        }
+    // 把锚点对到鼠标上，再整体夹回屏幕内。窗口比屏幕还大时 max(left/top) 兜住下界，
+    // 保证 clamp 的区间不会反过来。
+    let x = (mouse.0 as f64 - CURSOR_ANCHOR.0).clamp(left, (right - size.0).max(left));
+    let y = (mouse.1 as f64 - CURSOR_ANCHOR.1).clamp(top, (bottom - size.1).max(top));
+    (x, y)
+}
+
+fn translate_window() -> WebviewWindow {
+    let mouse = current_mouse_position();
+    // 先把几何算好再建窗，让窗口一次性落到最终位置和尺寸。这里不能靠
+    // window.current_monitor()：窗口还没建出来，而且复用的窗口可能还停在别的屏上。
+    let monitor = get_current_monitor(mouse.0, mouse.1);
+    let size = translate_window_size();
+    let position = translate_window_position(&monitor, mouse, size);
+
+    let (window, state) = build_window(
+        "translate",
+        "Translate",
+        Some(InitialGeometry { position, size }),
+    );
+    // 已经在屏幕上的窗口保持原位，只把新文本推过去
+    if state == WindowState::Visible {
+        return window;
+    }
+    window.set_skip_taskbar(true).unwrap();
+    // 复用的隐藏窗口还停在上次的位置和尺寸，得摆到本次算出的几何上；
+    // 新建的窗口已经建到位，不必再动。
+    if state == WindowState::Restored {
+        let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
+        let _ = window.set_position(tauri::LogicalPosition::new(position.0, position.1));
     }
 
     window
@@ -267,11 +607,6 @@ pub fn image_translate() {
 }
 
 pub fn recognize_window() {
-    let (window, exists) = build_window("recognize", "Recognize");
-    if exists {
-        window.emit("new_image", "").unwrap();
-        return;
-    }
     let width = match get("recognize_window_width") {
         Some(v) => v.as_i64().unwrap(),
         None => {
@@ -286,21 +621,21 @@ pub fn recognize_window() {
             400
         }
     };
-    let monitor = window.current_monitor().unwrap().unwrap();
-    let dpi = monitor.scale_factor();
-    window
-        .set_size(tauri::PhysicalSize::new(
-            (width as f64) * dpi,
-            (height as f64) * dpi,
-        ))
-        .unwrap();
-    window.center().unwrap();
+    let size = (width as f64, height as f64);
+
+    // 识别窗口居中显示。同样先算好几何再建窗，避免先落在屏幕角上再 center 的中间态。
+    let (window, state) = build_window("recognize", "Recognize", Some(centered_geometry(size)));
+    if state == WindowState::Restored {
+        let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
+        let _ = window.center();
+    }
     window.emit("new_image", "").unwrap();
 }
 
 #[cfg(not(target_os = "macos"))]
 fn screenshot_window() -> WebviewWindow {
-    let (window, _exists) = build_window("screenshot", "Screenshot");
+    // 截图窗口随后要 set_fullscreen，初始几何交给默认值即可
+    let (window, _state) = build_window("screenshot", "Screenshot", None);
 
     window.set_skip_taskbar(true).unwrap();
     #[cfg(target_os = "macos")]
@@ -403,10 +738,11 @@ pub fn ocr_translate() {
 
 #[tauri::command(async)]
 pub fn updater_window() {
-    let (window, _exists) = build_window("updater", "Updater");
+    let (window, state) = build_window("updater", "Updater", Some(centered_geometry((600.0, 400.0))));
     window
         .set_min_size(Some(tauri::LogicalSize::new(600, 400)))
         .unwrap();
-    window.set_size(tauri::LogicalSize::new(600, 400)).unwrap();
-    window.center().unwrap();
+    if state != WindowState::Created {
+        let _ = window.center();
+    }
 }

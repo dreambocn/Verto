@@ -24,6 +24,8 @@ export default function Updater() {
     useEffect(() => {
         if (appWindow.label === 'updater') {
             appWindow.show();
+            // 同 Config：visible(false) 建窗，显示之后才能 focus 到最前
+            appWindow.setFocus();
         }
         check().then(
             (result) => {

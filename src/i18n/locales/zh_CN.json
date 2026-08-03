@@ -70,6 +70,15 @@
                     "dark": "深色",
                     "system": "跟随系统"
                 },
+                "window_keep_alive": {
+                    "title": "关闭窗口后",
+                    "mode": {
+                        "forever": "永久保留",
+                        "timeout": "延时销毁",
+                        "immediate": "立即销毁"
+                    },
+                    "timeout": "空闲释放时间（秒）"
+                },
                 "transparent": "透明效果",
                 "dev_mode": "开发模式",
                 "proxy": {
@@ -214,6 +223,10 @@
                     "confirm": "开始迁移",
                     "overwrite_warning": "迁移会覆盖 Verto 当前的配置、历史记录和插件，且无法撤销。确认继续？",
                     "overwrite_confirm": "确认覆盖并迁移"
+                },
+                "auto_backup": {
+                    "title": "自动备份",
+                    "interval": "检查间隔（分钟）"
                 }
             },
             "about": {

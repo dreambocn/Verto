@@ -10,7 +10,7 @@ import WindowControl from '../../components/WindowControl';
 import SideBar from './components/SideBar';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
-import { store } from '../../utils/store';
+import { readConfigSync } from '../../utils/store';
 import routes from './routes';
 import './style.css';
 const appWindow = getCurrentWebviewWindow();
@@ -18,6 +18,7 @@ const appWindow = getCurrentWebviewWindow();
 export default function Config() {
     const [transparent] = useConfig('transparent', true);
     const [migrationOpen, setMigrationOpen] = useState(false);
+    const [migrationDetection, setMigrationDetection] = useState(null);
     const { t } = useTranslation();
     const location = useLocation();
     const page = useRoutes(routes);
@@ -25,6 +26,10 @@ export default function Config() {
     useEffect(() => {
         if (appWindow.label === 'config') {
             appWindow.show();
+            // 窗口是以 visible(false) 建出来的，Rust 侧建窗时那次 set_focus 作用在还不
+            // 可见的窗口上，不生效。macOS 下应用又是 Accessory 策略，不参与常规激活，
+            // 必须在显示之后再 focus 一次，窗口才会真正到最前。
+            appWindow.setFocus();
         }
     }, []);
 
@@ -34,9 +39,11 @@ export default function Config() {
         if (appWindow.label !== 'config') return;
         (async () => {
             try {
-                if (await store.get('migration_prompted')) return;
+                if (readConfigSync('migration_prompted')) return;
                 const detection = await detectLegacy();
                 if (detection.first_run && (detection.local_available || detection.webdav_available)) {
+                    // 探测结果传给弹窗复用，省掉它再扫一遍旧配置目录
+                    setMigrationDetection(detection);
                     setMigrationOpen(true);
                 }
             } catch (e) {
@@ -99,6 +106,7 @@ export default function Config() {
                 </div>
             </div>
             <MigrationModal
+                detection={migrationDetection}
                 isOpen={migrationOpen}
                 onOpenChange={setMigrationOpen}
             />

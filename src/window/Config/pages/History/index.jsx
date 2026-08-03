@@ -8,13 +8,13 @@ import React, { useEffect, useState } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 import { Pagination } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
-import Database from '@tauri-apps/plugin-sql';
 
 import * as builtinCollectionServices from '../../../../services/collection';
 import { invoke_plugin } from '../../../../utils/invoke_plugin';
 import * as builtinServices from '../../../../services/translate';
 import { useConfig, useToastStyle } from '../../../../hooks';
-import { LanguageFlag } from '../../../../utils/language';
+import Flag from '../../../../components/Flag';
+import { getHistoryDb, resetHistoryDb } from '../../../../utils/history';
 import { store } from '../../../../utils/store';
 import { osType } from '../../../../utils/env';
 import {
@@ -44,39 +44,37 @@ export default function History() {
         getData();
     }, [total, page]);
 
-    const HISTORY_TABLE_DDL =
-        'CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL,source TEXT NOT NULL,target TEXT NOT NULL,service TEXT NOT NULL, result TEXT NOT NULL,timestamp INTEGER NOT NULL)';
     const init = async () => {
-        const db = await Database.load('sqlite:history.db');
-        // 若还没翻译过、history 表尚未创建，先建表避免 "no such table" 报错
-        await db.execute(HISTORY_TABLE_DDL);
+        // getHistoryDb 已保证表存在，不会再撞 "no such table"
+        const db = await getHistoryDb();
         const result = await db.select('SELECT COUNT(*) FROM history');
         if (result[0] && result[0]['COUNT(*)']) {
             setTotal(result[0]['COUNT(*)']);
         }
     };
     const getData = async () => {
-        const db = await Database.load('sqlite:history.db');
-        await db.execute(HISTORY_TABLE_DDL);
+        const db = await getHistoryDb();
         let result = await db.select('SELECT * FROM history ORDER BY id DESC LIMIT 20 OFFSET $1', [20 * (page - 1)]);
         setItems(result);
     };
 
     const getSelectedData = async (id) => {
-        const db = await Database.load('sqlite:history.db');
+        const db = await getHistoryDb();
         let result = await db.select('SELECT * FROM history WHERE id=$1', [id]);
         setSelectItem(result[0]);
     };
     const clearData = async () => {
-        const db = await Database.load('sqlite:history.db');
+        const db = await getHistoryDb();
         await db.execute('DROP TABLE history');
         await db.execute('VACUUM');
+        // 表已被 DROP，缓存的连接上它不再存在，下次取用要重新建
+        resetHistoryDb();
         setItems([]);
         setTotal(0);
         setPage(1);
     };
     const updateData = async () => {
-        const db = await Database.load('sqlite:history.db');
+        const db = await getHistoryDb();
         await db.execute('UPDATE history SET text=$1, result=$2 WHERE id=$3', [
             selectedItem.text,
             selectedItem.result,
@@ -190,10 +188,16 @@ export default function History() {
                                         </p>
                                     </TableCell>
                                     <TableCell>
-                                        <span className={`w-[30px] fi fi-${LanguageFlag[item.source]}`} />
+                                        <Flag
+                                            language={item.source}
+                                            className='h-[1em] w-[30px]'
+                                        />
                                     </TableCell>
                                     <TableCell>
-                                        <span className={`w-[30px] fi fi-${LanguageFlag[item.target]}`} />
+                                        <Flag
+                                            language={item.target}
+                                            className='h-[1em] w-[30px]'
+                                        />
                                     </TableCell>
                                     <TableCell>
                                         <p

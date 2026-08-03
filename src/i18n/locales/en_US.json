@@ -70,6 +70,15 @@
                     "dark": "Dark",
                     "system": "System"
                 },
+                "window_keep_alive": {
+                    "title": "On Window Close",
+                    "mode": {
+                        "forever": "Keep Alive",
+                        "timeout": "Destroy After Idle",
+                        "immediate": "Destroy Immediately"
+                    },
+                    "timeout": "Release After Idle (seconds)"
+                },
                 "transparent": "Transparent Effect",
                 "dev_mode": "Developer Mode",
                 "proxy": {
@@ -214,6 +223,10 @@
                     "confirm": "Migrate",
                     "overwrite_warning": "Migration overwrites the current Verto config, history and plugins. This cannot be undone. Continue?",
                     "overwrite_confirm": "Overwrite and Migrate"
+                },
+                "auto_backup": {
+                    "title": "Auto Backup",
+                    "interval": "Check Interval (minutes)"
                 }
             },
             "about": {
