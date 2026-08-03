@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 // Config.jsx 会连带拉起 hooks 桶，而 useVoice 在模块顶层就 new AudioContext()，
 // jsdom 没有实现它。vi.hoisted 会被提到所有 import 之前执行，正好来得及补上。
@@ -34,6 +35,18 @@ describe('服务桶键集合一致', () => {
         ['tts', ttsServices, ttsConfigs],
         ['collection', collectionServices, collectionConfigs],
     ];
+
+    // 第三份清单在 Rust 侧：config.rs 的 builtin_*_list 决定启动时哪些服务实例会被
+    // 判定为"已失效"并从用户配置里剔除。它和 index.jsx 对不上就会静默删掉用户配好的服务。
+    it('Rust 侧 builtin 清单与 index.jsx 键集合相同', () => {
+        const rust = readFileSync('src-tauri/src/config.rs', 'utf8');
+        for (const [type, services] of pairs.map(([t, s]) => [t, s])) {
+            const block = rust.match(new RegExp(`let builtin_${type}_list: Vec<&str> = vec!\\[([\\s\\S]*?)\\];`));
+            expect(block, `config.rs 里找不到 builtin_${type}_list`).not.toBeNull();
+            const rustKeys = [...block[1].matchAll(/"([\w]+)"/g)].map((m) => m[1]);
+            expect(new Set(rustKeys), `${type}`).toEqual(new Set(Object.keys(services)));
+        }
+    });
 
     for (const [type, services, configs] of pairs) {
         it(`${type}: configs.jsx 与 index.jsx 键集合相同`, () => {
