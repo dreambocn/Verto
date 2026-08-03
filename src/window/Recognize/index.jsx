@@ -1,15 +1,14 @@
-import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/plugin-fs';
-import { appConfigDir, join } from '@tauri-apps/api/path';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Button } from '@heroui/react';
 import { BsPinFill } from 'react-icons/bs';
 import { atom, useAtom } from 'jotai';
 
 import WindowControl from '../../components/WindowControl';
-import { store } from '../../utils/store';
+import { loadPluginList } from '../../utils/plugin';
+import { whetherPluginService } from '../../utils/service_instance';
+import { readConfigSync } from '../../utils/store';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
 import ControlArea from './ControlArea';
@@ -17,7 +16,9 @@ import ImageArea from './ImageArea';
 import TextArea from './TextArea';
 const appWindow = getCurrentWebviewWindow()
 
-export const pluginListAtom = atom();
+// null 表示插件目录还没扫完，跟"扫完了但一个插件都没有"（{}）区分开。
+// 读的一方用 `?? {}` 兜底，见 TextArea / ControlArea。
+export const pluginListAtom = atom(null);
 
 let blurTimeout = null;
 
@@ -56,45 +57,19 @@ export default function Recognize() {
     const [closeOnBlur] = useConfig('recognize_close_on_blur', false);
     const [pined, setPined] = useState(false);
     const [serviceInstanceList] = useConfig('recognize_service_list', ['system', 'tesseract']);
-    const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState(null);
 
-    const loadPluginList = async () => {
-        let temp = {};
-        if (await exists(`plugins/recognize`, { baseDir: BaseDirectory.AppConfig })) {
-            const plugins = await readDir(`plugins/recognize`, { baseDir: BaseDirectory.AppConfig });
-            for (const plugin of plugins) {
-                const infoStr = await readTextFile(`plugins/recognize/${plugin.name}/info.json`, {
-                    baseDir: BaseDirectory.AppConfig,
-                });
-                let pluginInfo = JSON.parse(infoStr);
-                if ('icon' in pluginInfo) {
-                    const appConfigDirPath = await appConfigDir();
-                    const iconPath = await join(
-                        appConfigDirPath,
-                        `/plugins/recognize/${plugin.name}/${pluginInfo.icon}`
-                    );
-                    pluginInfo.icon = convertFileSrc(iconPath);
-                }
-                temp[plugin.name] = pluginInfo;
-            }
-        }
-        setPluginList({ ...temp });
-    };
-    const loadServiceInstanceConfigMap = async () => {
-        const config = {};
-        for (const serviceInstanceKey of serviceInstanceList) {
-            config[serviceInstanceKey] = (await store.get(serviceInstanceKey)) ?? {};
-        }
-        setServiceInstanceConfigMap({ ...config });
-    };
-    useEffect(() => {
-        if (serviceInstanceList !== null) {
-            loadServiceInstanceConfigMap();
-        }
-    }, [serviceInstanceList]);
+    // 与翻译窗口同理：实例配置直接从启动快照同步取，插件目录只在真的配了插件服务时才等。
+    const serviceInstanceConfigMap = useMemo(
+        () => Object.fromEntries((serviceInstanceList ?? []).map((key) => [key, readConfigSync(key) ?? {}])),
+        [serviceInstanceList]
+    );
+    const needsPluginList = useMemo(
+        () => (serviceInstanceList ?? []).some(whetherPluginService),
+        [serviceInstanceList]
+    );
 
     useEffect(() => {
-        loadPluginList();
+        loadPluginList(['recognize']).then((list) => setPluginList(list.recognize));
     }, []);
     // 是否自动关闭窗口
     useEffect(() => {
@@ -104,8 +79,7 @@ export default function Recognize() {
     }, [closeOnBlur]);
 
     return (
-        pluginList &&
-        serviceInstanceConfigMap !== null && (
+        (pluginList !== null || !needsPluginList) && (
             <div
                 className={`bg-background h-screen ${
                     osType === 'Linux' && 'rounded-[10px] border-1 border-default-100'

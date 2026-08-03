@@ -1,21 +1,20 @@
-import { readDir, BaseDirectory, readTextFile, exists } from '@tauri-apps/plugin-fs';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { currentMonitor } from '@tauri-apps/api/window';
-import { appConfigDir, join } from '@tauri-apps/api/path';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import { Spacer, Button } from '@heroui/react';
 import { AiFillCloseCircle } from 'react-icons/ai';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { BsPinFill } from 'react-icons/bs';
 
 import LanguageArea from './components/LanguageArea';
 import SourceArea from './components/SourceArea';
 import TargetArea from './components/TargetArea';
+import { EMPTY_PLUGIN_LIST, loadPluginList } from '../../utils/plugin';
+import { whetherPluginService } from '../../utils/service_instance';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
-import { store, setConfig } from '../../utils/store';
+import { readConfigSync, setConfig } from '../../utils/store';
 import { info } from '@tauri-apps/plugin-log';
 const appWindow = getCurrentWebviewWindow()
 
@@ -84,7 +83,6 @@ export default function Translate() {
     const [hideLanguage] = useConfig('hide_language', false);
     const [pined, setPined] = useState(false);
     const [pluginList, setPluginList] = useState(null);
-    const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState(null);
     const reorder = (list, startIndex, endIndex) => {
         const result = Array.from(list);
         const [removed] = result.splice(startIndex, 1);
@@ -162,74 +160,45 @@ export default function Translate() {
         }
     }, [rememberWindowSize]);
 
-    const loadPluginList = async () => {
-        const serviceTypeList = ['translate', 'tts', 'recognize', 'collection'];
-        let temp = {};
-        for (const serviceType of serviceTypeList) {
-            temp[serviceType] = {};
-            if (await exists(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig })) {
-                const plugins = await readDir(`plugins/${serviceType}`, { baseDir: BaseDirectory.AppConfig });
-                for (const plugin of plugins) {
-                    const infoStr = await readTextFile(`plugins/${serviceType}/${plugin.name}/info.json`, {
-                        baseDir: BaseDirectory.AppConfig,
-                    });
-                    let pluginInfo = JSON.parse(infoStr);
-                    if ('icon' in pluginInfo) {
-                        const appConfigDirPath = await appConfigDir();
-                        const iconPath = await join(
-                            appConfigDirPath,
-                            `/plugins/${serviceType}/${plugin.name}/${pluginInfo.icon}`
-                        );
-                        pluginInfo.icon = convertFileSrc(iconPath);
-                    }
-                    temp[serviceType][plugin.name] = pluginInfo;
-                }
-            }
-        }
-        setPluginList({ ...temp });
+    const refreshPluginList = async () => {
+        setPluginList(await loadPluginList());
     };
 
     useEffect(() => {
-        loadPluginList();
+        refreshPluginList();
         if (!unlisten) {
-            unlisten = listen('reload_plugin_list', loadPluginList);
+            unlisten = listen('reload_plugin_list', refreshPluginList);
         }
     }, []);
 
-    const loadServiceInstanceConfigMap = async () => {
-        const config = {};
-        for (const serviceInstanceKey of translateServiceInstanceList) {
-            config[serviceInstanceKey] = (await store.get(serviceInstanceKey)) ?? {};
-        }
-        for (const serviceInstanceKey of recognizeServiceInstanceList) {
-            config[serviceInstanceKey] = (await store.get(serviceInstanceKey)) ?? {};
-        }
-        for (const serviceInstanceKey of ttsServiceInstanceList) {
-            config[serviceInstanceKey] = (await store.get(serviceInstanceKey)) ?? {};
-        }
-        for (const serviceInstanceKey of collectionServiceInstanceList) {
-            config[serviceInstanceKey] = (await store.get(serviceInstanceKey)) ?? {};
-        }
-        setServiceInstanceConfigMap({ ...config });
-    };
-    useEffect(() => {
-        if (
-            translateServiceInstanceList !== null &&
-            recognizeServiceInstanceList !== null &&
-            ttsServiceInstanceList !== null &&
-            collectionServiceInstanceList !== null
-        ) {
-            loadServiceInstanceConfigMap();
-        }
-    }, [
-        translateServiceInstanceList,
-        recognizeServiceInstanceList,
-        ttsServiceInstanceList,
-        collectionServiceInstanceList,
-    ]);
+    const allServiceInstanceKeys = useMemo(
+        () => [
+            ...(translateServiceInstanceList ?? []),
+            ...(recognizeServiceInstanceList ?? []),
+            ...(ttsServiceInstanceList ?? []),
+            ...(collectionServiceInstanceList ?? []),
+        ],
+        [
+            translateServiceInstanceList,
+            recognizeServiceInstanceList,
+            ttsServiceInstanceList,
+            collectionServiceInstanceList,
+        ]
+    );
+
+    // 各服务实例的配置就存在 config.json 里，启动时的快照已经读齐了。
+    // 原来这里对每个实例串行发一次 store.get，几个实例就是几次 IPC，而首帧还等着它。
+    const serviceInstanceConfigMap = useMemo(
+        () => Object.fromEntries(allServiceInstanceKeys.map((key) => [key, readConfigSync(key) ?? {}])),
+        [allServiceInstanceKeys]
+    );
+
+    // 插件信息只有插件类服务实例在渲染时要用（图标、显示名）。一个插件服务都没配的用户
+    // 不该为这次目录扫描白等一帧空白窗口。
+    const needsPluginList = useMemo(() => allServiceInstanceKeys.some(whetherPluginService), [allServiceInstanceKeys]);
 
     return (
-        pluginList && (
+        (pluginList !== null || !needsPluginList) && (
             <div
                 className={`bg-background h-screen w-screen ${
                     osType === 'Linux' && 'rounded-[10px] border-1 border-default-100'
@@ -277,12 +246,10 @@ export default function Translate() {
                 <div className={`${osType === 'Linux' ? 'h-[calc(100vh-37px)]' : 'h-[calc(100vh-35px)]'} px-[8px]`}>
                     <div className='h-full overflow-y-auto'>
                         <div>
-                            {serviceInstanceConfigMap !== null && (
-                                <SourceArea
-                                    pluginList={pluginList}
-                                    serviceInstanceConfigMap={serviceInstanceConfigMap}
-                                />
-                            )}
+                            <SourceArea
+                                pluginList={pluginList ?? EMPTY_PLUGIN_LIST}
+                                serviceInstanceConfigMap={serviceInstanceConfigMap}
+                            />
                         </div>
                         <div className={`${hideLanguage && 'hidden'}`}>
                             <LanguageArea />
@@ -299,7 +266,6 @@ export default function Translate() {
                                         {...provided.droppableProps}
                                     >
                                         {translateServiceInstanceList !== null &&
-                                            serviceInstanceConfigMap !== null &&
                                             translateServiceInstanceList.map((serviceInstanceKey, index) => {
                                                 const config = serviceInstanceConfigMap[serviceInstanceKey] ?? {};
                                                 const enable = config['enable'] ?? true;
@@ -322,7 +288,7 @@ export default function Translate() {
                                                                     translateServiceInstanceList={
                                                                         translateServiceInstanceList
                                                                     }
-                                                                    pluginList={pluginList}
+                                                                    pluginList={pluginList ?? EMPTY_PLUGIN_LIST}
                                                                     serviceInstanceConfigMap={serviceInstanceConfigMap}
                                                                 />
                                                                 <Spacer y={2} />

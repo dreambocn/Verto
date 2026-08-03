@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import React from 'react';
 
 import * as builtinServices from '../../../../../../services/translate';
+import * as serviceConfigs from '../../../../../../services/translate/configs';
 import { PluginConfig } from '../../PluginConfig';
 import { ServiceSourceType, getServiceName, getServiceSouceType, whetherPluginService } from '../../../../../../utils/service_instance';
 
@@ -14,7 +15,7 @@ export default function ConfigModal(props) {
     const serviceName = getServiceName(serviceInstanceKey)
 
     const { t } = useTranslation();
-    const ConfigComponent = pluginServiceFlag ? PluginConfig : builtinServices[serviceName].Config;
+    const ConfigComponent = pluginServiceFlag ? PluginConfig : serviceConfigs[serviceName].Config;
 
     return pluginServiceFlag && !(serviceName in pluginList) ? (
         <></>

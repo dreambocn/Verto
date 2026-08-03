@@ -1,5 +1,7 @@
 import { fetch, Body } from '../../../utils/tauri-http';
-import CryptoJS from 'crypto-js';
+import hmacSHA256 from 'crypto-js/hmac-sha256';
+import hashSHA256 from 'crypto-js/sha256';
+import hex from 'crypto-js/enc-hex';
 
 export async function recognize(base64, language, options = {}) {
     const { config } = options;
@@ -42,7 +44,7 @@ async function query(img_base64, action, serviceVersion, appid, secret) {
     let body = `image_base64=${encodeURIComponent(
         img_base64
     )}&approximate_pixel=${approximate_pixel}&mode=${mode}&filter_thresh=${filter_thresh}`;
-    let body_hash = CryptoJS.SHA256(body).toString(CryptoJS.enc.Hex);
+    let body_hash = hashSHA256(body).toString(hex);
 
     // Header X-Date
     let today = new Date();
@@ -109,15 +111,15 @@ async function query(img_base64, action, serviceVersion, appid, secret) {
         md['signed_headers'] +
         '\n' +
         body_hash;
-    let hashed_canon_req = CryptoJS.SHA256(canoncial_request).toString(CryptoJS.enc.Hex);
+    let hashed_canon_req = hashSHA256(canoncial_request).toString(hex);
 
-    let kdate = CryptoJS.HmacSHA256(md['date'], secret);
-    let kregion = CryptoJS.HmacSHA256(md['region'], kdate);
-    let kservice = CryptoJS.HmacSHA256(md['service'], kregion);
-    let signing_key = CryptoJS.HmacSHA256('request', kservice);
+    let kdate = hmacSHA256(md['date'], secret);
+    let kregion = hmacSHA256(md['region'], kdate);
+    let kservice = hmacSHA256(md['service'], kregion);
+    let signing_key = hmacSHA256('request', kservice);
 
     let signing_str = md['algorithm'] + '\n' + xDate + '\n' + md['credential_scope'] + '\n' + hashed_canon_req;
-    let sign = CryptoJS.HmacSHA256(signing_str, signing_key).toString(CryptoJS.enc.Hex);
+    let sign = hmacSHA256(signing_str, signing_key).toString(hex);
     headers['Authorization'] =
         md['algorithm'] +
         ' Credential=' +
@@ -139,5 +141,4 @@ async function query(img_base64, action, serviceVersion, appid, secret) {
     return res;
 }
 
-export * from './Config';
 export * from './info';

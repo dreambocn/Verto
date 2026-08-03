@@ -1,11 +1,11 @@
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { BrowserRouter } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { warn } from '@tauri-apps/plugin-log';
 import React, { lazy, Suspense, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 
 import { openDevtools } from './utils/tauri-commands';
+import { applyFont } from './utils/appearance';
 import { useConfig } from './hooks';
 import './style.css';
 import './i18n';
@@ -101,19 +101,10 @@ export default function App() {
     }, [appLanguage]);
 
     useEffect(() => {
-        if (appFont !== null && appFallbackFont !== null) {
-            document.documentElement.style.fontFamily = `"${appFont === 'default' ? 'sans-serif' : appFont}","${
-                appFallbackFont === 'default' ? 'sans-serif' : appFallbackFont
-            }"`;
-        }
-        if (appFontSize !== null) {
-            document.documentElement.style.fontSize = `${appFontSize}px`;
-        }
+        applyFont(appFont, appFallbackFont, appFontSize);
     }, [appFont, appFallbackFont, appFontSize]);
 
-    return (
-        <BrowserRouter>
-            <Suspense fallback={null}>{windowMap[appWindow.label]}</Suspense>
-        </BrowserRouter>
-    );
+    // 路由只有设置窗口用得上，BrowserRouter 放在这里会把 react-router + @remix-run/router
+    // （合计 46KB）打进入口 chunk，翻译、识别、截图窗口都得白背。挪进 Config 窗口自己的 chunk。
+    return <Suspense fallback={null}>{windowMap[appWindow.label]}</Suspense>;
 }

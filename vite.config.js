@@ -32,11 +32,14 @@ export default defineConfig(async () => ({
                 // `undefined is not an object (evaluating 'y.createContext')`——且只在
                 // 打包后的 release 出现，dev 走原生 ESM 真实依赖图不会复现。
                 // 这部分交给 rollup 依真实依赖图自动分块。
+                //
+                // 也不要再手工分 crypto-js / tesseract.js / jsqr / jose：它们现在都是
+                // 「少量子模块静态用 + 完整包只在插件或 OCR 路径动态用」。手工归组会把
+                // 动态那部分焊死在静态子模块所在的 chunk 上，反而把整包拖进静态依赖
+                // ——vendor-crypto 就曾因此让翻译窗口白背 248KB 的全量 crypto-js。
                 manualChunks(id) {
                     if (!id.includes('node_modules')) return undefined;
-                    if (/[\\/]node_modules[\\/](tesseract\.js|jsqr)[\\/]/.test(id)) return 'vendor-ocr';
                     if (/[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/.test(id)) return 'vendor-i18n';
-                    if (/[\\/]node_modules[\\/](crypto-js|jose|md5)[\\/]/.test(id)) return 'vendor-crypto';
                     return undefined;
                 },
             },

@@ -1,6 +1,6 @@
-import jsQR from 'jsqr';
-
 export async function recognize(base64, language, options = {}) {
+    // 按需加载，理由同 tesseract：jsqr 有 267KB，只在扫二维码时才需要。
+    const { default: jsQR } = await import('jsqr');
     let canvas = document.createElement('CANVAS');
     let ctx = canvas.getContext('2d');
     base64 = 'data:image/png;base64,' + base64;
@@ -29,5 +29,4 @@ export async function recognize(base64, language, options = {}) {
     }
 }
 
-export * from './Config';
 export * from './info';

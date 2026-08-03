@@ -1,4 +1,4 @@
-import { useLocation, useRoutes } from 'react-router-dom';
+import { BrowserRouter, useLocation, useRoutes } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { Card, Divider } from '@heroui/react';
@@ -15,7 +15,16 @@ import routes from './routes';
 import './style.css';
 const appWindow = getCurrentWebviewWindow();
 
-export default function Config() {
+// BrowserRouter 从 App 挪到这里：只有设置窗口用路由，放在 App 会让每个窗口都加载它。
+export default function ConfigWindow() {
+    return (
+        <BrowserRouter>
+            <Config />
+        </BrowserRouter>
+    );
+}
+
+function Config() {
     const [transparent] = useConfig('transparent', true);
     const [migrationOpen, setMigrationOpen] = useState(false);
     const [migrationDetection, setMigrationDetection] = useState(null);

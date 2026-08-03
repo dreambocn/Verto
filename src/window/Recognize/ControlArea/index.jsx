@@ -26,7 +26,7 @@ export const recognizeFlagAtom = atom();
 
 export default function ControlArea(props) {
     const { serviceInstanceConfigMap, serviceInstanceList } = props;
-    const pluginList = useAtomValue(pluginListAtom);
+    const pluginList = useAtomValue(pluginListAtom) ?? {};
     const [recognizeLanguage] = useConfig('recognize_language', 'auto');
     const [serverPort] = useConfig('server_port', 60828);
     const setRecognizeFlag = useSetAtom(recognizeFlagAtom);

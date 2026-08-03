@@ -68,5 +68,4 @@ async function addWordToCategory(id, word, token) {
     return result.message;
 }
 
-export * from './Config';
 export * from './info';

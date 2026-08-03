@@ -106,5 +106,4 @@ export async function collection(source, target, options = {}) {
     });
 }
 
-export * from './Config';
 export * from './info';

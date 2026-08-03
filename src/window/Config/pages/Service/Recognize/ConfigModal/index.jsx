@@ -10,6 +10,7 @@ import {
     whetherPluginService,
 } from '../../../../../../utils/service_instance';
 import * as builtinServices from '../../../../../../services/recognize';
+import * as serviceConfigs from '../../../../../../services/recognize/configs';
 import { osType } from '../../../../../../utils/env';
 import { PluginConfig } from '../../PluginConfig';
 
@@ -21,7 +22,7 @@ export default function ConfigModal(props) {
     const serviceName = getServiceName(serviceInstanceKey);
 
     const { t } = useTranslation();
-    const ConfigComponent = pluginServiceFlag ? PluginConfig : builtinServices[serviceName].Config;
+    const ConfigComponent = pluginServiceFlag ? PluginConfig : serviceConfigs[serviceName].Config;
 
     return pluginServiceFlag && !(serviceName in pluginList) ? (
         <></>

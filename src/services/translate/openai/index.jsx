@@ -1,6 +1,14 @@
 import { fetch, Body } from '../../../utils/tauri-http';
 import { Language } from './info';
-import { defaultRequestArguments } from './Config';
+
+// 放在运行时这一侧。原来它定义在 Config.jsx 里、由这里反向 import，
+// 构成 index ↔ Config 的循环，也是唯一一处运行时还牵着设置界面的地方。
+export const defaultRequestArguments = JSON.stringify({
+    temperature: 0.1,
+    top_p: 0.99,
+    frequency_penalty: 0,
+    presence_penalty: 0,
+});
 
 export async function translate(text, from, to, options) {
     const { config, setResult, detect } = options;
@@ -148,5 +156,4 @@ export async function translate(text, from, to, options) {
     }
 }
 
-export * from './Config';
 export * from './info';

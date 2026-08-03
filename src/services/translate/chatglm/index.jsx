@@ -1,5 +1,4 @@
 import { Language } from './info';
-import * as jose from 'jose';
 import { info } from '@tauri-apps/plugin-log';
 
 export async function translate(text, from, to, options = {}) {
@@ -30,7 +29,9 @@ export async function translate(text, from, to, options = {}) {
         timestamp: timestamp,
     };
     secret = new TextEncoder().encode(secret);
-    let jwt = new jose.SignJWT(payload).setProtectedHeader({ alg: 'HS256', sign_type: 'SIGN' });
+    // 只有智谱这一个服务签 JWT，32KB 的 jose 没必要跟着 services 桶进每个窗口
+    const { SignJWT } = await import('jose');
+    let jwt = new SignJWT(payload).setProtectedHeader({ alg: 'HS256', sign_type: 'SIGN' });
     let token = await jwt.sign(secret);
 
     const headers = {
@@ -98,5 +99,4 @@ export async function translate(text, from, to, options = {}) {
     return result;
 }
 
-export * from './Config';
 export * from './info';

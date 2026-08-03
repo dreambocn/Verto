@@ -1,5 +1,6 @@
 import { fetch } from '../../../utils/tauri-http';
-import CryptoJS from 'crypto-js';
+import base64 from 'crypto-js/enc-base64';
+import utf8 from 'crypto-js/enc-utf8';
 import { iflytek_auth } from '../iflytek';
 
 export async function recognize(base64, language, options = {}) {
@@ -64,8 +65,8 @@ export async function recognize(base64, language, options = {}) {
         throw `Result payload not found\nResult:\n${JSON.stringify(res)}`;
     }
 
-    let text = CryptoJS.enc.Base64.parse(res_payload['recognizeDocumentRes']['text']); // Base64解码
-    let text_string = CryptoJS.enc.Utf8.stringify(text);
+    let text = base64.parse(res_payload['recognizeDocumentRes']['text']); // Base64解码
+    let text_string = utf8.stringify(text);
     let text_json = JSON.parse(text_string);
     let return_content = text_json['whole_text']; // 最终结果
     if (!return_content) {
@@ -74,5 +75,4 @@ export async function recognize(base64, language, options = {}) {
     return return_content.trim();
 }
 
-export * from './Config';
 export * from './info';

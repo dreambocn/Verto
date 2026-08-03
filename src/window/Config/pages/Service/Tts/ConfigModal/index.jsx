@@ -9,6 +9,7 @@ import {
     whetherPluginService,
 } from '../../../../../../utils/service_instance';
 import * as builtinServices from '../../../../../../services/tts';
+import * as serviceConfigs from '../../../../../../services/tts/configs';
 import { PluginConfig } from '../../PluginConfig';
 
 export default function ConfigModal(props) {
@@ -18,7 +19,7 @@ export default function ConfigModal(props) {
     const pluginServiceFlag = whetherPluginService(serviceInstanceKey);
     const serviceName = getServiceName(serviceInstanceKey);
     const { t } = useTranslation();
-    const ConfigComponent = pluginServiceFlag ? PluginConfig : builtinServices[serviceName].Config;
+    const ConfigComponent = pluginServiceFlag ? PluginConfig : serviceConfigs[serviceName].Config;
 
     return pluginServiceFlag && !(serviceName in pluginList) ? (
         <></>

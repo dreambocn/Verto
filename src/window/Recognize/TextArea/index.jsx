@@ -32,7 +32,7 @@ export default function TextArea(props) {
     const [loading, setLoading] = useState(false);
     const [text, setText] = useAtom(textAtom);
     const [error, setError] = useState('');
-    const pluginList = useAtomValue(pluginListAtom);
+    const pluginList = useAtomValue(pluginListAtom) ?? {};
     const { t } = useTranslation();
 
     useEffect(() => {

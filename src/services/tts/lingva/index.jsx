@@ -19,5 +19,4 @@ export async function tts(text, lang, options = {}) {
     }
 }
 
-export * from './Config';
 export * from './info';

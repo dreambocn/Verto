@@ -1,5 +1,6 @@
 import { fetch } from '../../../utils/tauri-http';
-import CryptoJS from 'crypto-js';
+import hashSHA256 from 'crypto-js/sha256';
+import hex from 'crypto-js/enc-hex';
 import { nanoid } from 'nanoid';
 
 export async function translate(text, from, to, options = {}) {
@@ -12,7 +13,7 @@ export async function translate(text, from, to, options = {}) {
     const curtime = String(Math.round(new Date().getTime() / 1000));
     const salt = nanoid();
     const str1 = appkey + truncate(text) + salt + curtime + key;
-    const sign = CryptoJS.SHA256(str1).toString(CryptoJS.enc.Hex);
+    const sign = hashSHA256(str1).toString(hex);
 
     let res = await fetch(url, {
         method: 'GET',
@@ -99,5 +100,4 @@ function truncate(q) {
     return q.substring(0, 10) + len + q.substring(len - 10, len);
 }
 
-export * from './Config';
 export * from './info';

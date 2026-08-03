@@ -1,5 +1,7 @@
 import { fetch } from '../../../utils/tauri-http';
-import CryptoJS from 'crypto-js';
+import hmacSHA256 from 'crypto-js/hmac-sha256';
+import base64 from 'crypto-js/enc-base64';
+import utf8 from 'crypto-js/enc-utf8';
 
 export async function recognize(base64, language, options = {}) {
     const { config } = options;
@@ -62,8 +64,8 @@ export async function recognize(base64, language, options = {}) {
         throw `Result payload not found\nResult:\n${JSON.stringify(res)}`;
     }
 
-    let text = CryptoJS.enc.Base64.parse(res_payload['result']['text']); // Base64解码
-    let text_string = CryptoJS.enc.Utf8.stringify(text);
+    let text = base64.parse(res_payload['result']['text']); // Base64解码
+    let text_string = utf8.stringify(text);
     let text_json = JSON.parse(text_string);
     let return_content = ''; // 最终结果
 
@@ -94,8 +96,8 @@ export async function recognize(base64, language, options = {}) {
 
 export function iflytek_auth(api_key, api_secret, host, date, request_line) {
     const signature_origin = 'host: ' + host + '\n' + 'date: ' + date + '\n' + request_line;
-    let signature_sha = CryptoJS.HmacSHA256(signature_origin, api_secret);
-    let signature = CryptoJS.enc.Base64.stringify(signature_sha);
+    let signature_sha = hmacSHA256(signature_origin, api_secret);
+    let signature = base64.stringify(signature_sha);
     let authorization_origin =
         'api_key="' +
         api_key +
@@ -109,5 +111,4 @@ export function iflytek_auth(api_key, api_secret, host, date, request_line) {
     return authorization;
 }
 
-export * from './Config';
 export * from './info';
