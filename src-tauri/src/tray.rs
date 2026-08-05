@@ -12,10 +12,49 @@ use tauri::Emitter;
 use tauri::Wry;
 use tauri::{AppHandle, Manager};
 
+/// 从配置解析出建菜单要用的三个参数。空串表示"按配置来"，缺配置时写入默认值。
+/// create_tray 和 update_tray 共用，保证首建和重建读的是同一套值。
+fn resolve_menu_args(mut language: String, mut copy_mode: String) -> (String, bool, String) {
+    if language.is_empty() {
+        language = match get("app_language") {
+            Some(v) => v.as_str().unwrap().to_string(),
+            None => {
+                set("app_language", "en");
+                "en".to_string()
+            }
+        };
+    }
+    if copy_mode.is_empty() {
+        copy_mode = match get("translate_auto_copy") {
+            Some(v) => v.as_str().unwrap().to_string(),
+            None => {
+                set("translate_auto_copy", "disable");
+                "disable".to_string()
+            }
+        };
+    }
+    (language, clipboard_monitor_enabled(), copy_mode)
+}
+
+/// 剪贴板监听开关，缺配置时写入默认值。菜单构建、菜单项点击、启动时初始化监听状态
+/// 都要读它，key 名和默认值只在这里定义一次 —— 两边不一致会让托盘勾选状态和实际
+/// 监听状态对不上。
+pub fn clipboard_monitor_enabled() -> bool {
+    match get("clipboard_monitor") {
+        Some(v) => v.as_bool().unwrap(),
+        None => {
+            set("clipboard_monitor", false);
+            false
+        }
+    }
+}
+
 // Create the tray icon (called once in setup)
 pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
-    // 启动时先用英文兜底建出来，紧接着 main.rs 会调 update_tray 按实际语言重建
-    let menu = build_tray_menu(app, tray_labels("en"), false, "disable");
+    // 直接按实际配置建。原来先用英文兜底建一套、紧接着让 main.rs 调 update_tray 再建
+    // 一套，等于把十几个 MenuItem 的跨 FFI 构建在启动路径上做了两遍。
+    let (language, clipboard_monitor, copy_mode) = resolve_menu_args(String::new(), String::new());
+    let menu = build_tray_menu(app, tray_labels(&language), clipboard_monitor, &copy_mode);
     // 加载专用托盘图标（原 config trayIcon 的行为）：macOS 用单色模板 tray.ico，
     // 否则用 icon.ico/png。用 default_window_icon 会把彩色 app 图标当模板渲染成实心方块。
     #[cfg(target_os = "macos")]
@@ -52,43 +91,18 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-pub fn update_tray(app_handle: tauri::AppHandle, mut language: String, mut copy_mode: String) {
-    if language.is_empty() {
-        language = match get("app_language") {
-            Some(v) => v.as_str().unwrap().to_string(),
-            None => {
-                set("app_language", "en");
-                "en".to_string()
-            }
-        };
-    }
-    if copy_mode.is_empty() {
-        copy_mode = match get("translate_auto_copy") {
-            Some(v) => v.as_str().unwrap().to_string(),
-            None => {
-                set("translate_auto_copy", "disable");
-                "disable".to_string()
-            }
-        };
-    }
+pub fn update_tray(app_handle: tauri::AppHandle, language: String, copy_mode: String) {
+    let (language, clipboard_monitor, copy_mode) = resolve_menu_args(language, copy_mode);
 
     info!(
         "Update tray with language: {}, copy mode: {}",
         language, copy_mode
     );
 
-    let enable_clipboard_monitor = match get("clipboard_monitor") {
-        Some(v) => v.as_bool().unwrap(),
-        None => {
-            set("clipboard_monitor", false);
-            false
-        }
-    };
-
     let menu = build_tray_menu(
         &app_handle,
         tray_labels(&language),
-        enable_clipboard_monitor,
+        clipboard_monitor,
         &copy_mode,
     );
 
@@ -141,14 +155,7 @@ fn on_input_translate_click() {
     input_translate();
 }
 fn on_clipboard_monitor_click(app: &AppHandle) {
-    let enable_clipboard_monitor = match get("clipboard_monitor") {
-        Some(v) => v.as_bool().unwrap(),
-        None => {
-            set("clipboard_monitor", false);
-            false
-        }
-    };
-    let current = !enable_clipboard_monitor;
+    let current = !clipboard_monitor_enabled();
     // Update Config File
     set("clipboard_monitor", current);
     // Update State and Start Monitor

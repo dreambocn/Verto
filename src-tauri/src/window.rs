@@ -161,6 +161,33 @@ fn hide_and_schedule_reclaim(window: &WebviewWindow) {
 /// 后果也只是先看到白底（等同于改造前 visible(true) 的表现），不会更差。
 const WINDOW_SHOW_FALLBACK: Duration = Duration::from_secs(3);
 
+/// 等在途取词落定的上限。取词最坏约 1.6 秒（osascript 回退），留足余量；超时就按
+/// 「取不到」继续，让窗口照常显示，而不是把读取方永久挂住。
+const SELECTION_SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 轮询间隔。取词跑在另一个线程上，这里只能轮询；20ms 对 1.6 秒的等待足够细。
+const SELECTION_SETTLE_POLL: Duration = Duration::from_millis(20);
+
+/// 等到在途的取词结束（或超时）。
+///
+/// 划词翻译把建窗和取词并行了（见 selection_translate），于是「文本还没写进
+/// StringWrapper」出现了一个可观察的窗口期。读取方必须先等它关掉：窗口冷启动时
+/// `emit("new_text")` 必然早于前端挂上 listener，前端主动拉取才是真正的数据通路，
+/// 那次调用不能返回一个马上就会被覆盖的值。
+///
+/// 就绪与否只认 SELECTION_IN_FLIGHT 一个信号 —— 它由 spawn_once 的 Drop 守卫维护，
+/// 覆盖范围正好是从建窗之前到 emit 之后，取词 panic 也能归位。
+pub(crate) fn wait_for_selection_settled() {
+    let deadline = Instant::now() + SELECTION_SETTLE_TIMEOUT;
+    while SELECTION_IN_FLIGHT.load(Ordering::SeqCst) {
+        if Instant::now() >= deadline {
+            warn!("Selection still in flight after {SELECTION_SETTLE_TIMEOUT:?}, giving up");
+            return;
+        }
+        std::thread::sleep(SELECTION_SETTLE_POLL);
+    }
+}
+
 /// 该窗口是否被配置成「翻译/识别完成后不显示窗口」。这类窗口是前端主动 hide 的，
 /// 不能被兜底逻辑弹出来。
 fn window_hidden_by_config(label: &str) -> bool {
@@ -177,6 +204,12 @@ fn schedule_show_fallback(window: &WebviewWindow) {
     let label = window.label().to_string();
     std::thread::spawn(move || {
         std::thread::sleep(WINDOW_SHOW_FALLBACK);
+        // 只有翻译窗口的内容来自取词。划词会在取词完成前就把窗口建起来，那时「建了
+        // 3 秒还不可见」是预期状态而不是前端崩了 —— 这时候弹出来只会是个空窗口，还会
+        // 抢走焦点、让没跑完的取词读到 Verto 自己。其余窗口与取词无关，不该被它拖延。
+        if label == "translate" {
+            wait_for_selection_settled();
+        }
 
         let window = match APP.get().and_then(|app| app.get_webview_window(&label)) {
             Some(w) => w,
@@ -320,7 +353,7 @@ fn centered_geometry(size: (f64, f64)) -> InitialGeometry {
 const CURSOR_ANCHOR: (f64, f64) = (20.0, 48.0);
 
 /// build_window 的结果状态，决定调用方要不要重算尺寸和位置。
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone, Copy)]
 enum WindowState {
     /// 本次新建，前端尚未加载
     Created,
@@ -328,6 +361,17 @@ enum WindowState {
     Restored,
     /// 复用了当前就在屏幕上的窗口，保持原位
     Visible,
+}
+
+/// 复用一个已经在屏幕上的窗口时，把它带到前台。
+///
+/// 新建的窗口和复用的隐藏窗口都不在这里聚焦：它们由前端渲染完成后自己 show + setFocus
+/// （五个窗口的前端都这么做）。建窗阶段全程不碰焦点，划词翻译才能在取词完成前就把窗口
+/// 拉起来 —— Verto 一旦到前台，取词读到的就是它自己。
+fn focus_if_visible(window: &WebviewWindow, state: WindowState) {
+    if state == WindowState::Visible {
+        let _ = window.set_focus();
+    }
 }
 
 // Get monitor where the mouse is currently located
@@ -362,7 +406,7 @@ fn build_window(
             info!("Window existence: {}", label);
             mark_window_active(label);
             if v.is_visible().unwrap_or(true) {
-                v.set_focus().unwrap();
+                // 建窗阶段一律不碰焦点，聚焦交给调用方，理由见 focus_if_visible
                 (v, WindowState::Visible)
             } else {
                 // 隐藏的窗口还停在上次的位置，由调用方按各自的规则重新摆放。
@@ -392,12 +436,12 @@ fn build_window(
             )
             .position(position.0, position.1)
             .additional_browser_args("--disable-web-security")
-            .focused(true)
             .title(title)
-            // 窗口建好后先不可见，由前端在内容渲染完成后调 show() 显出来，
-            // 避免 webview 白底在内容加载前先闪一下。
-            // 异常兜底：见下方 schedule_show_fallback，前端崩溃时也能让窗口出来。
+            // 窗口建好后先不可见，由前端在内容渲染完成后自己显出来，避免 webview 白底
+            // 在内容加载前先闪一下。异常兜底见下方 schedule_show_fallback，前端崩溃时
+            // 也能让窗口出来。不聚焦的理由见 focus_if_visible。
             .visible(false)
+            .focused(false)
             // webview 在窗口显示前不会绘制首帧，show() 那一瞬间露出的是窗口自身的
             // 背景色 —— macOS 上默认是白的，深色主题下就是一道白闪。这里预先铺上
             // 主题底色，首帧画出来之前用户看到的就是接近成品的底色。
@@ -522,7 +566,9 @@ fn translate_window_position(
     (x, y)
 }
 
-fn translate_window() -> WebviewWindow {
+/// 取到（或建出）翻译窗口并摆到位。聚焦交给调用方（见 focus_if_visible）—— 划词翻译
+/// 要等取词结束才能碰焦点，其余入口拿到窗口就能直接聚焦。
+fn translate_window() -> (WebviewWindow, WindowState) {
     let mouse = current_mouse_position();
     // 先把几何算好再建窗，让窗口一次性落到最终位置和尺寸。这里不能靠
     // window.current_monitor()：窗口还没建出来，而且复用的窗口可能还停在别的屏上。
@@ -537,7 +583,7 @@ fn translate_window() -> WebviewWindow {
     );
     // 已经在屏幕上的窗口保持原位，只把新文本推过去
     if state == WindowState::Visible {
-        return window;
+        return (window, state);
     }
     window.set_skip_taskbar(true).unwrap();
     // 复用的隐藏窗口还停在上次的位置和尺寸，得摆到本次算出的几何上；
@@ -547,7 +593,7 @@ fn translate_window() -> WebviewWindow {
         let _ = window.set_position(tauri::LogicalPosition::new(position.0, position.1));
     }
 
-    window
+    (window, state)
 }
 
 // ============================ 慢操作的在途去重 ============================
@@ -586,23 +632,32 @@ pub fn selection_translate() {
     // 回调是 Carbon 装在 GetApplicationEventTarget() 上的，跑在主线程，同步等于把整个
     // UI（已开的窗口、托盘、事件循环）冻住那么久。
     //
-    // 顺序是硬约束，别改成「先把窗口开出来再取词」：AX 路径读的是系统级 focused
-    // element，osascript 回退路径是给最前台应用发 Cmd+C —— Verto 窗口一旦抢到焦点，
-    // 两条路径拿到的都会是 Verto 自己。取词必须先于建窗完成。
+    // 建窗与取词并行。两段各约 1.6 秒和 2 秒（WebView 冷启动 + 前端加载），串起来就是
+    // 用户实测的 5 秒，而它们之间没有数据依赖：窗口不需要知道文本就能开始加载，文本
+    // 通过随后的 new_text 事件送进去。
+    //
+    // 硬约束是**焦点**，不是顺序：AX 路径读的是系统级 focused element，osascript 回退
+    // 路径是给最前台应用发 Cmd+C —— Verto 一旦到前台，两条路径拿到的都会是 Verto
+    // 自己。所以建窗全程不碰焦点（build_window 建成 visible(false) + focused(false)，
+    // 也不聚焦复用的窗口），聚焦推到取词之后，显示则交给前端收到 new_text 再做。
+    //
+    // 读取方怎么知道文本还没写进来：见 wait_for_selection_settled。
     //
     // 非主线程建窗是支持的：tauri-runtime-wry 的 send_user_message 会把请求投递给
     // 事件循环并等回执（剪贴板监听那条路径本来就是这么建窗的）。
     spawn_once(&SELECTION_IN_FLIGHT, || {
+        let (window, state) = translate_window();
+
         let text = selection::get_text();
-        let Some(app_handle) = APP.get() else { return };
         if !text.trim().is_empty() {
             // Write into State
-            let state: tauri::State<StringWrapper> = app_handle.state();
-            state.0.lock().unwrap().replace_range(.., &text);
+            let Some(app_handle) = APP.get() else { return };
+            let wrapper: tauri::State<StringWrapper> = app_handle.state();
+            wrapper.0.lock().unwrap().replace_range(.., &text);
         }
-
-        let window = translate_window();
         window.emit("new_text", text).unwrap();
+        // 取词已结束，现在可以安全地聚焦了
+        focus_if_visible(&window, state);
     });
 }
 
@@ -615,7 +670,8 @@ pub fn input_translate() {
         .lock()
         .unwrap()
         .replace_range(.., "[INPUT_TRANSLATE]");
-    let window = translate_window();
+    let (window, window_state) = translate_window();
+    focus_if_visible(&window, window_state);
     let position_type = match get("translate_window_position") {
         Some(v) => v.as_str().unwrap().to_string(),
         None => "mouse".to_string(),
@@ -632,7 +688,8 @@ pub fn text_translate(text: String) {
     // Clear State
     let state: tauri::State<StringWrapper> = app_handle.state();
     state.0.lock().unwrap().replace_range(.., &text);
-    let window = translate_window();
+    let (window, window_state) = translate_window();
+    focus_if_visible(&window, window_state);
     window.emit("new_text", text).unwrap();
 }
 
@@ -644,7 +701,8 @@ pub fn image_translate() {
         .lock()
         .unwrap()
         .replace_range(.., "[IMAGE_TRANSLATE]");
-    let window = translate_window();
+    let (window, window_state) = translate_window();
+    focus_if_visible(&window, window_state);
     window.emit("new_text", "[IMAGE_TRANSLATE]").unwrap();
 }
 
@@ -671,13 +729,15 @@ pub fn recognize_window() {
         let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
         let _ = window.center();
     }
+    focus_if_visible(&window, state);
     window.emit("new_image", "").unwrap();
 }
 
 #[cfg(not(target_os = "macos"))]
 fn screenshot_window() -> WebviewWindow {
     // 截图窗口随后要 set_fullscreen，初始几何交给默认值即可
-    let (window, _state) = build_window("screenshot", "Screenshot", None);
+    let (window, state) = build_window("screenshot", "Screenshot", None);
+    focus_if_visible(&window, state);
 
     window.set_skip_taskbar(true).unwrap();
     #[cfg(target_os = "macos")]
@@ -762,4 +822,5 @@ pub fn updater_window() {
     if state != WindowState::Created {
         let _ = window.center();
     }
+    focus_if_visible(&window, state);
 }

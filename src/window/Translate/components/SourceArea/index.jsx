@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { HiTranslate } from 'react-icons/hi';
 import { LuDelete } from 'react-icons/lu';
 import { atom, useAtom } from 'jotai';
-import { getBase64, getText } from '../../../../utils/tauri-commands';
+import { getBase64, takeInitialText } from '../../../../utils/tauri-commands';
 import { getServiceName, getServiceSouceType, ServiceSourceType } from '../../../../utils/service_instance';
 import { useConfig, useSyncAtom, useVoice, useToastStyle } from '../../../../hooks';
 import { invoke_plugin } from '../../../../utils/invoke_plugin';
@@ -244,7 +244,7 @@ export default function SourceArea(props) {
             recognizeServiceList !== null &&
             hideWindow !== null
         ) {
-            getText().then((v) => {
+            takeInitialText().then((v) => {
                 handleNewText(v);
             });
         }

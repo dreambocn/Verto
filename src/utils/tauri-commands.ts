@@ -24,6 +24,25 @@ export const systemOcr = (lang: string): Promise<string> => invoke('system_ocr',
 // ── 文本 / 语言 ──────────────────────────────────────────────
 export const getText = (): Promise<string> => invoke('get_text');
 
+/**
+ * 窗口显示挂在首次 getText 的回调上（见 SourceArea），而这次调用不依赖配置、不依赖
+ * 渲染。main.jsx 在启动最开头 prefetch 一次，SourceArea 挂载时直接 take 走已在途或
+ * 已完成的结果，省掉启动链最末端那次 IPC 往返。
+ *
+ * 只服务首次挂载；之后的文本一律走 new_text 事件，所以 take 过就置空、不再复用。
+ */
+let initialText: Promise<string> | null = null;
+
+export const prefetchInitialText = (): void => {
+    initialText = getText();
+};
+
+export const takeInitialText = (): Promise<string> => {
+    const pending = initialText ?? getText();
+    initialText = null;
+    return pending;
+};
+
 export const langDetect = (text: string): Promise<string> => invoke('lang_detect', { text });
 
 // ── 配置 / 代理 / 存储 ───────────────────────────────────────

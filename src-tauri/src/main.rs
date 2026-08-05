@@ -98,9 +98,13 @@ fn main() {
             #[cfg(target_os = "macos")]
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-                let trusted =
-                    macos_accessibility_client::accessibility::application_is_trusted_with_prompt();
-                info!("MacOS Accessibility Trusted: {}", trusted);
+                // 辅助功能权限查询要跨进程问系统，首次还会弹授权对话框。取词本来就跑在
+                // 后台线程（见 window::selection_translate），这个检查没必要卡住 setup。
+                std::thread::spawn(|| {
+                    let trusted =
+                        macos_accessibility_client::accessibility::application_is_trusted_with_prompt();
+                    info!("MacOS Accessibility Trusted: {}", trusted);
+                });
             }
             // Global AppHandle
             APP.get_or_init(|| app.handle().clone());
@@ -119,13 +123,13 @@ fn main() {
             app.manage(StringWrapper(Mutex::new("".to_string())));
             // 预热系统外观查询（求值要 fork 子进程），别让它压在第一次建窗上
             window::warm_theme_cache();
-            // Create Tray
-            create_tray(app.handle())?;
-            // Update Tray Menu
-            update_tray(app.handle().clone(), "".to_string(), "".to_string());
+            // 后台剔除已失效的服务实例（要扫插件目录，是 setup 里最重的同步 IO）
+            warm_service_availability();
             // Start http server
             start_server();
             // Register Global Shortcut
+            //
+            // 排在托盘之前：热键是主路径，托盘只是入口之一，先让热键可用。
             match register_shortcut("all") {
                 Ok(()) => {}
                 Err(e) => app
@@ -137,6 +141,8 @@ fn main() {
                     .show()
                     .unwrap(),
             }
+            // Create Tray（按实际配置一次建成，见 tray::create_tray）
+            create_tray(app.handle())?;
             match get("proxy_enable") {
                 Some(v) => {
                     if v.as_bool().unwrap() && get("proxy_host").map_or(false, |host| !host.as_str().unwrap().is_empty()) {
@@ -154,15 +160,8 @@ fn main() {
                     init_lang_detect();
                 }
             }
-            let clipboard_monitor = match get("clipboard_monitor") {
-                Some(v) => v.as_bool().unwrap(),
-                None => {
-                    set("clipboard_monitor", false);
-                    false
-                }
-            };
             app.manage(ClipboardMonitorEnableWrapper(Mutex::new(
-                clipboard_monitor.to_string(),
+                clipboard_monitor_enabled().to_string(),
             )));
             start_clipboard_monitor(app.handle().clone());
             // 后台定时检查配置变更并上传备份（仅 WebDav，默认关闭）

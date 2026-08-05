@@ -1,6 +1,7 @@
 use crate::config::get;
 use crate::config::StoreWrapper;
 use crate::error::Error;
+use crate::window::wait_for_selection_settled;
 use crate::StringWrapper;
 use crate::APP;
 use log::{error, info};
@@ -18,9 +19,18 @@ use tauri::Manager;
 // 所以：解码编码图片、起子进程、解压、枚举系统字体这类有实际耗时的命令一律带
 // `(async)`；只读一个 Mutex / 设个环境变量这种纳秒级的保持同步，省一次线程调度。
 
-#[tauri::command]
+/// 取待翻译文本。前端启动时会主动调一次做兜底 —— 而窗口冷启动时 `emit("new_text")`
+/// 必然早于前端挂上 listener（前端要 2~3 秒），所以这次调用其实是翻译窗口真正的数据
+/// 通路，事件只对复用中的窗口有效。
+///
+/// 因此必须先等在途的取词落定（划词翻译与建窗并行，见 window::selection_translate），
+/// 否则返回的是一个马上就会被覆盖的值，而覆盖它的那个事件早已丢失。
+///
+/// 带 `(async)`：等待会阻塞，不能占 UI 线程（见文件顶部关于 command 属性的说明）。
+#[tauri::command(async)]
 pub fn get_text(state: tauri::State<StringWrapper>) -> String {
-    return state.0.lock().unwrap().to_string();
+    wait_for_selection_settled();
+    state.0.lock().unwrap().to_string()
 }
 
 #[tauri::command]

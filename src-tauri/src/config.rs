@@ -15,7 +15,20 @@ pub fn init_config(app: &mut tauri::App) {
     info!("Load config from: {:?}", config_path);
     let store = app.store(config_path).unwrap();
     app.manage(StoreWrapper(store));
-    let _ = check_service_available();
+}
+
+/// 在后台剔除配置里已经失效的服务实例（插件被卸载等）。
+///
+/// 要扫四个插件目录（read_dir，还会 remove_dir_all 掉不合规的旧插件），是 setup 里最重
+/// 的同步 IO，而它跟首帧、跟热键可用性都无关，所以丢后台。
+///
+/// 代价：清理结果落盘晚于前端读配置快照，那一瞬间开出的窗口可能还列着已经卸载的插件
+/// 服务。清理会写 config.json，前端的 watch 收到变更后会重载快照，最终一致；且只在
+/// 「刚删过插件目录」这一次启动出现。
+pub fn warm_service_availability() {
+    std::thread::spawn(|| {
+        let _ = check_service_available();
+    });
 }
 
 fn check_available(list: Vec<String>, builtin: Vec<&str>, plugin: Vec<String>, key: &str) {

@@ -6,25 +6,17 @@ import { useTheme } from 'next-themes';
 
 import { openDevtools } from './utils/tauri-commands';
 import { applyFont, resolveTheme } from './utils/appearance';
+import { WINDOW_LOADERS } from './window/loaders';
 import { useConfig } from './hooks';
 import './style.css';
 import './i18n';
 const appWindow = getCurrentWebviewWindow()
 
-// 按窗口懒加载：每个物理窗口只下载自身组件 chunk，而非整个 bundle
-const Screenshot = lazy(() => import('./window/Screenshot'));
-const Translate = lazy(() => import('./window/Translate'));
-const Recognize = lazy(() => import('./window/Recognize'));
-const Updater = lazy(() => import('./window/Updater'));
-const Config = lazy(() => import('./window/Config'));
-
-const windowMap = {
-    translate: <Translate />,
-    screenshot: <Screenshot />,
-    recognize: <Recognize />,
-    config: <Config />,
-    updater: <Updater />,
-};
+// 按窗口懒加载：每个物理窗口只下载自身组件 chunk，而非整个 bundle。
+// loader 与 main.jsx 的预取共用一张表，命中同一份 module promise —— 走到这里时
+// chunk 往往已经下载解析完，Suspense 不再有等待。
+const loadWindow = WINDOW_LOADERS[appWindow.label];
+const CurrentWindow = loadWindow ? lazy(loadWindow) : null;
 
 export default function App() {
     const [devMode] = useConfig('dev_mode', false);
@@ -99,5 +91,5 @@ export default function App() {
 
     // 路由只有设置窗口用得上，BrowserRouter 放在这里会把 react-router + @remix-run/router
     // （合计 46KB）打进入口 chunk，翻译、识别、截图窗口都得白背。挪进 Config 窗口自己的 chunk。
-    return <Suspense fallback={null}>{windowMap[appWindow.label]}</Suspense>;
+    return <Suspense fallback={null}>{CurrentWindow && <CurrentWindow />}</Suspense>;
 }
