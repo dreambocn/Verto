@@ -295,20 +295,17 @@ rm ~/.cache/com.verto.desktop/pot_screenshot_cut.png && flameshot gui -s -p ~/.c
 
 ## Existing Usages (Quick selection translation)
 
-> [!NOTE]
-> Verto는 Pot과 동일한 HTTP 인터페이스와 기본 포트를 사용하므로, Pot용으로 만들어진 아래 확장팩들을 그대로 Verto와 함께 사용할 수 있습니다. Verto의 Release에서는 이 확장팩 파일을 별도로 배포하지 않습니다.
-
 ### SnipDo (Windows)
 
 1. SnipDo를 [Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7) 에서 다운받아 설치합니다.
-2. SnipDo 확장팩을 Pot의 최신버전 다운 경로에서 [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.pbar) 다운받습니다.
+2. SnipDo 확장팩을 최신버전 다운 경로에서 [Release](https://github.com/dreambocn/Verto/releases/latest) (verto.pbar) 다운받습니다.
 3. 더블클릭하여 설치합니다.
 4. 특정단어를 선택하게 되면, 선택영역의 오른쪽 윗 부분에 번역아이콘이 보이게 됩니다. 클릭하여 번역을 진행합니다.
 
 ### PopClip (MacOS)
 
 1. PopClip를 [App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12) 에서 다운받아 설치합니다.
-2. PopClip 확장팩을 Pot의 최신버전 다운 경로에서 [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.popclipextz) 다운받습니다.
+2. PopClip 확장팩을 최신버전 다운 경로에서 [Release](https://github.com/dreambocn/Verto/releases/latest) (Verto.popclipextz) 다운받습니다.
 3. 더블클릭하여 설치합니다.
 4. PopClip settings에서 기능을 활성화 하면 선택영역의 번역을 할 수 있습니다.
 

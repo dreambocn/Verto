@@ -6,30 +6,30 @@
         <array>
             <dict>
                 <key>Shell Script File</key>
-                <string>Pot.sh</string>
+                <string>Verto.sh</string>
                 <key>Image File</key>
-                <string>Pot.png</string>
+                <string>Verto.png</string>
                 <key>Title</key>
-                <string>Pot Translate</string>
+                <string>Verto Translate</string>
             </dict>
         </array>
         <key>Credits</key>
         <array>
             <dict>
                 <key>Link</key>
-                <string>https://pot-app.com/</string>
+                <string>https://github.com/dreambocn/Verto</string>
                 <key>Name</key>
-                <string>pot-app</string>
+                <string>Verto</string>
             </dict>
         </array>
         <key>Extension Description</key>
-        <string>Translate text with Pot.</string>
+        <string>Translate text with Verto.</string>
         <key>Extension Identifier</key>
-        <string>com.pot-app.popclip.extension.desktop</string>
+        <string>com.verto.popclip.extension.desktop</string>
         <key>Extension Image File</key>
-        <string>Pot.png</string>
+        <string>Verto.png</string>
         <key>Extension Name</key>
-        <string>Pot</string>
+        <string>Verto</string>
         <key>Required OS Version</key>
         <string>10.13</string>
     </dict>

@@ -1,0 +1,12 @@
+{
+    "name": "Verto Translation",
+    "identifier": "com.verto.snipdoext.desktop",
+    "icon": "verto.png",
+    "actions": [
+        {
+            "title": "Verto Translation",
+            "icon": "verto.png",
+            "powershellFile": "verto.ps1"
+        }
+    ]
+}

@@ -294,22 +294,19 @@ rm ~/.cache/com.verto.desktop/pot_screenshot_cut.png && flameshot gui -s -p ~/.c
 
 ## Existing Usages (Quick selection translation)
 
-> [!NOTE]
-> Verto keeps the same HTTP interface and default port as Pot, so the extensions built for Pot work with Verto as well. Verto's own Release does not republish these extension files.
-
 ### SnipDo (Windows)
 
 1. Download and install SnipDo in the [Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7)
-2. Download the SnipDo extension from Pot's Latest [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.pbar)
+2. Download the SnipDo extension of Verto from the Latest [Release](https://github.com/dreambocn/Verto/releases/latest) (verto.pbar)
 3. Double click the downloaded file to install it.
 4. Select some text, you can see the icon in the upper right corner of the selection, click the icon to translate.
 
 ### PopClip (MacOS)
 
 1. Download and install PopClip in the [App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12)
-2. Download the PopClip extension from Pot's Latest [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.popclipextz)
+2. Download the PopClip extension of Verto from the Latest [Release](https://github.com/dreambocn/Verto/releases/latest) (Verto.popclipextz)
 3. Double click the downloaded file to install it.
-4. Enable the extension in PopClip settings, and then you can translate by selecting text.
+4. Enable the Verto extension in PopClip settings, and then you can translate by selecting text.
 
 ### Starry (Linux)
 

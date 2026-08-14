@@ -294,22 +294,19 @@ rm ~/.cache/com.verto.desktop/pot_screenshot_cut.png && flameshot gui -s -p ~/.c
 
 ## 现有用法 (快捷划词翻译)
 
-> [!NOTE]
-> Verto 沿用了与 Pot 相同的 HTTP 接口和默认端口，因此下面这些为 Pot 制作的扩展可以直接配合 Verto 使用，Verto 自身的 Release 不再重复发布这些扩展文件。
-
 ### SnipDo (Windows)
 
 1. 从 [Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7) 下载安装 SnipDo。
-2. 从 Pot 的 [Release](https://github.com/pot-app/pot-desktop/releases/latest) 下载 SnipDo 扩展 (pot.pbar)
+2. 从 [Release](https://github.com/dreambocn/Verto/releases/latest) 下载 Verto 的 SnipDo 扩展 (verto.pbar)
 3. 双击下载的扩展文件完成安装。
 4. 选中文字，可以看到弹出的 SnipDo 工具条，点击翻译按钮即可翻译。
 
 ### PopClip (MacOS)
 
 1. 从 [App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12) 下载安装 PopClip
-2. 从 Pot 的 [Release](https://github.com/pot-app/pot-desktop/releases/latest) 下载 PopClip 扩展 (pot.popclipextz)
+2. 从 [Release](https://github.com/dreambocn/Verto/releases/latest) 下载 Verto 的 PopClip 扩展 (Verto.popclipextz)
 3. 双击下载的扩展文件完成安装。
-4. 在 PopClip 的扩展中启用该扩展，选中文本即可点击翻译。
+4. 在 PopClip 的扩展中启用 Verto 扩展，选中文本即可点击翻译。
 
 ### Starry (Linux)
 

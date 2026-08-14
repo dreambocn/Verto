@@ -1,7 +1,7 @@
-rm Pot.popclipextz
-mkdir Pot.popclipext
-cp Config.plist Pot.popclipext
-cp Pot.png Pot.popclipext
-cp Pot.sh Pot.popclipext
-zip -r Pot.popclipextz Pot.popclipext
-rm -r Pot.popclipext
+rm Verto.popclipextz
+mkdir Verto.popclipext
+cp Config.plist Verto.popclipext
+cp Verto.png Verto.popclipext
+cp Verto.sh Verto.popclipext
+zip -r Verto.popclipextz Verto.popclipext
+rm -r Verto.popclipext
