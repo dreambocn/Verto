@@ -2,13 +2,14 @@
 
 # Verto
 
-> **Verto** — from the Latin *vertō*, "to turn, to translate".
-> A cross-platform translation & OCR tool, continued from [Pot](https://github.com/pot-app/pot-desktop): **translate what you select, recognize what you capture, run multiple engines in parallel.**
+> A cross-platform translator application
+>
+> **Verto** — from the Latin _vertō_ ("to turn, to translate"). A continuation of [Pot](https://github.com/pot-app/pot-desktop): **translate what you select, recognize what you capture, query multiple engines in parallel**.
 
-![License](https://img.shields.io/github/license/dreambocn/neo-pot.svg)
-![Tauri](https://img.shields.io/badge/Tauri-2.11-blue?logo=tauri)
+![License](https://img.shields.io/github/license/dreambocn/Verto.svg)
+![Tauri](https://img.shields.io/badge/Tauri-2.x-blue?logo=tauri)
 ![JavaScript](https://img.shields.io/badge/-JavaScript-yellow?logo=javascript&logoColor=white)
-![Rust](https://img.shields.io/badge/-Rust%202021-orange?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/-Rust-orange?logo=rust&logoColor=white)
 ![Windows](https://img.shields.io/badge/-Windows-blue?logo=windows&logoColor=white)
 ![MacOS](https://img.shields.io/badge/-macOS-black?&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/-Linux-yellow?logo=linux&logoColor=white)
@@ -37,7 +38,7 @@
 -   [Installation](#installation)
 -   [External Calls](#external-calls)
 -   [Wayland Support](#wayland-support)
--   [Internationalization](#internationalizationweblate)
+-   [Internationalization](#internationalization)
 -   [Contributors](#contributors)
 -   [Thanks](#thanks)
 
@@ -58,255 +59,368 @@
 | <img src="asset/eg4.gif"/>                                                                                                   | <img src="asset/eg5.gif"/>         | <img src="asset/eg6.gif"/>               |
 
 <div align="center">
-## Features
 
-- [X] Parallel translation across multiple services ([Supported Services](#supported-services))
-- [X] OCR across multiple services ([Supported Services](#supported-services))
-- [X] Text-to-Speech across multiple services ([Supported Services](#supported-services))
-- [X] Export to vocabulary apps ([Supported Services](#supported-services))
-- [X] External calls ([External Calls](#external-calls))
-- [X] Plugin system ([Plugin System](#plugin-system))
-- [X] Windows, macOS and Linux
-- [X] Wayland support (tested on KDE, Gnome and Hyprland)
-- [X] Multi-language UI
+# Features
 
-## Supported Services
+</div>
 
-### Translation
+-   [x] Parallel translations with multiple services ([Supported Services](#supported-services))
+-   [x] OCR with multiple services ([Supported Services](#supported-services))
+-   [x] Text-to-Speech with multiple services ([Supported Services](#supported-services))
+-   [x] Export to vocabulary apps ([Supported Services](#supported-services))
+-   [x] External calls ([External Calls](#external-calls))
+-   [x] Plugin system ([Plugin System](#plugin-system))
+-   [x] Support Windows, macOS and Linux
+-   [x] Support Wayland (Tested on KDE, Gnome and Hyprland)
+-   [x] Multi-language support
 
-- [X] [OpenAI](https://platform.openai.com/)
-- [X] [ChatGLM](https://www.zhipuai.cn/)
-- [X] [Gemini Pro](https://gemini.google.com/)
-- [X] [Ollama](https://www.ollama.com/) (Offline)
-- [X] [Ali Translate](https://www.aliyun.com/product/ai/alimt)
-- [X] [Baidu Translate](https://fanyi.baidu.com/)
-- [X] [Caiyun](https://fanyi.caiyunapp.com/)
-- [X] [Tencent Transmart](https://transmart.qq.com/)
-- [X] [Volcengine Translate](https://translate.volcengine.com/)
-- [X] [NiuTrans](https://niutrans.com/)
-- [X] [Google Translate](https://translate.google.com)
-- [X] [Bing Translate](https://learn.microsoft.com/zh-cn/azure/cognitive-services/translator/)
-- [X] [Bing Dictionary](https://www.bing.com/dict)
-- [X] [DeepL](https://www.deepl.com/)
-- [X] [Youdao](https://ai.youdao.com/)
-- [X] [Cambridge Dictionary](https://dictionary.cambridge.org/)
-- [X] [Yandex](https://translate.yandex.com/)
+<div align="center">
 
-More services via the [Plugin System](#plugin-system)
+# Supported Services
 
-### Text Recognition
+</div>
 
-- [X] System OCR (Offline)
-  - [X] [Windows.Media.OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-22621) on Windows
-  - [X] [Apple Vision Framework](https://developer.apple.com/documentation/vision/recognizing_text_in_images) on macOS
-  - [X] [Tesseract OCR](https://github.com/tesseract-ocr) on Linux
-- [X] [Tesseract.js](https://tesseract.projectnaptha.com/) (Offline)
-- [X] [Baidu](https://ai.baidu.com/tech/ocr/general)
-- [X] [Tencent](https://cloud.tencent.com/product/ocr-catalog)
-- [X] [Volcengine](https://www.volcengine.com/product/OCR)
-- [X] [iFlytek](https://www.xfyun.cn/services/common-ocr)
-- [X] [Tencent Image Translate](https://cloud.tencent.com/document/product/551/17232)
-- [X] [Baidu Image Translate](https://fanyi-api.baidu.com/product/22)
-- [X] [Simple LaTeX](https://simpletex.cn/)
+## Translation
 
-More services via the [Plugin System](#plugin-system)
+-   [x] [OpenAI](https://platform.openai.com/)
+-   [x] [ChatGLM](https://www.zhipuai.cn/)
+-   [x] [Gemini Pro](https://gemini.google.com/)
+-   [x] [Ollama](https://www.ollama.com/) (Offline)
+-   [x] [Ali Translate](https://www.aliyun.com/product/ai/alimt)
+-   [x] [Baidu Translate](https://fanyi.baidu.com/)
+-   [x] [Caiyun](https://fanyi.caiyunapp.com/)
+-   [x] [Tencent Transmart](https://fanyi.qq.com/)
+-   [x] [Tencent Interactive Translate](https://transmart.qq.com/)
+-   [x] [Volcengine Translate](https://translate.volcengine.com/)
+-   [x] [NiuTrans](https://niutrans.com/)
+-   [x] [Google Translate](https://translate.google.com)
+-   [x] [Bing Translate](https://learn.microsoft.com/zh-cn/azure/cognitive-services/translator/)
+-   [x] [Bing Dictionary](https://www.bing.com/dict)
+-   [x] [DeepL](https://www.deepl.com/)
+-   [x] [Youdao](https://ai.youdao.com/)
+-   [x] [Cambridge Dictionary](https://dictionary.cambridge.org/)
+-   [x] [Yandex](https://translate.yandex.com/)
+-   [x] [Lingva](https://github.com/TheDavidDelta/lingva-translate)
+-   [x] [ECDICT](https://github.com/skywind3000/ECDICT)
+-   [x] [Tatoeba](https://tatoeba.org/) ([Plugin](https://github.com/pot-app/pot-app-translate-plugin-tatoeba))
 
-### Text-to-Speech
+More Services see [Plugin System](#plugin-system)
 
-- [X] System TTS
+## Text Recognize
 
-More services via the [Plugin System](#plugin-system)
+-   [x] System OCR (Offline)
+    -   [x] [Windows.Media.OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-22621) on Windows
+    -   [x] [Apple Vision Framework](https://developer.apple.com/documentation/vision/recognizing_text_in_images) on MacOS
+    -   [x] [Tesseract OCR](https://github.com/tesseract-ocr) on Linux
+-   [x] [Tesseract.js](https://tesseract.projectnaptha.com/) (Offline)
+-   [x] [Baidu](https://ai.baidu.com/tech/ocr/general)
+-   [x] [Tencent](https://cloud.tencent.com/product/ocr-catalog)
+-   [x] [Volcengine](https://www.volcengine.com/product/OCR)
+-   [x] [iflytek](https://www.xfyun.cn/services/common-ocr)
+-   [x] [Tencent Image Translate](https://cloud.tencent.com/document/product/551/17232)
+-   [x] [Baidu Image Translate](https://fanyi-api.baidu.com/product/22)
+-   [x] [Simple LaTeX](https://simpletex.cn/)
+-   [x] QR Code Recognition (Offline)
+-   [x] [OCRSpace](https://ocr.space/) ([Plugin](https://github.com/pot-app/pot-app-recognize-plugin-template))
+-   [x] [Rapid](https://github.com/RapidAI/RapidOcrOnnx) (Offline [Plugin](https://github.com/pot-app/pot-app-recognize-plugin-rapid))
+-   [x] [Paddle](https://github.com/hiroi-sora/PaddleOCR-json) (Offline [Plugin](https://github.com/pot-app/pot-app-recognize-plugin-paddle))
 
-### Collection
+More Services see [Plugin System](#plugin-system)
 
-- [X] [Anki](https://apps.ankiweb.net/)
-- [X] [Eudic](https://dict.eudic.net/)
+## Text-to-Speech
 
-More services via the [Plugin System](#plugin-system)
+-   [x] [Lingva](https://github.com/thedaviddelta/lingva-translate)
 
-## Plugin System
+More Services see [Plugin System](#plugin-system)
 
-The built-in services are limited, but you can extend Verto through the plugin system.
+## Collection
 
-### Installing a Plugin
+-   [x] [Anki](https://apps.ankiweb.net/)
+-   [x] [Eudic](https://dict.eudic.net/)
+-   [x] [Youdao](https://www.youdao.com/) ([Plugin](https://github.com/pot-app/pot-app-collection-plugin-youdao))
+-   [x] [ShanBay](https://web.shanbay.com/web/main) ([Plugin](https://github.com/pot-app/pot-app-collection-plugin-shanbay))
 
-Plugin files use the `.potext` extension. After downloading a `.potext` file, go to `Preferences - Service Settings - Add External Plugin - Install External Plugin` and select the file. Once installed, it appears in the service list and works like a built-in service.
+More Services see [Plugin System](#plugin-system)
+
+<div align="center">
+
+# Plugin System
+
+</div>
+
+The built-in services are limited. But you can expand the app's functionality through the plugin system.
+
+## Install Plugin
+
+Verto is compatible with Pot's plugin ecosystem. You can find plugins you need in the [Plugin List](https://pot-app.com/plugin.html), and then go to the plugin repo to download it.
+
+The file extension of a plugin is `.potext`. After downloading the `.potext` file, go to Preferences - Service Settings - Add External Plugin - Install External Plugin to select the corresponding `.potext` to install it. It will then be added to the service list and can be used like a built-in service.
 
 ### Troubleshooting
 
-- **The specified module could not be found (Windows)**: the system is missing C++ libraries. Install them from [here](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170#visual-studio-2015-2017-2019-and-2022).
-- **Not a valid Win32 application (Windows)**: the plugin does not match your system architecture. Download the plugin for the correct architecture.
+-   The specified module could not be found (Windows)
 
-## Installation
+    Errors like this occur because the system lacks C++ libraries，Go to [here](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170#visual-studio-2015-2017-2019-and-2022) download and install it.
 
-> Verto is currently published only via GitHub Releases. Download the package for your platform from the [Release](https://github.com/dreambocn/neo-pot/releases/latest) page.
+-   Not a valid Win32 application (Windows)
 
-### Windows
+    An error like this indicates that you did not download the plugin for the corresponding system or architecture. Go to the plugin repository and download the correct plugin to solve the problem.
 
-1. Download the latest `.exe` installer from the [Release](https://github.com/dreambocn/neo-pot/releases/latest) page:
-   - x64: `Verto_{version}_x64-setup.exe`
-   - arm64: `Verto_{version}_arm64-setup.exe`
-2. Double-click the installer to install.
+## Develop Plugin
 
-> **No window on launch / tray icon unresponsive**: check whether WebView2 was uninstalled or disabled, and reinstall/restore it. Alternatively download the build with a bundled WebView2 runtime: `Verto_{version}_{arch}_fix_webview2_runtime-setup.exe`.
+The [Template](https://pot-app.com/en/plugin.html#template) section in the [Plugin List](https://pot-app.com/en/plugin.html) provides plugin development templates for various plugins. Please check the corresponding template repo for specific documentation.
 
-### macOS
+<div align="center">
 
-1. Download the latest `.dmg` from the [Release](https://github.com/dreambocn/neo-pot/releases/latest) page (Apple Silicon: `Verto_{version}_aarch64.dmg`, Intel: `Verto_{version}_x64.dmg`).
-2. Drag Verto into the `Applications` folder.
+# Installation
 
-> **"cannot be opened because the developer cannot be verified" or "file is damaged"**: open Terminal, run the command below, then restart the app:
->
-> ```bash
-> sudo xattr -d com.apple.quarantine /Applications/Verto.app
-> ```
->
-> If you are repeatedly prompted for Accessibility permission, or selection translation stops working, go to `System Settings - Privacy & Security - Accessibility`, remove "Verto", and add it again.
+</div>
 
-### Linux (Debian / Ubuntu)
+> [!NOTE]
+> Verto is currently distributed through GitHub [Release](https://github.com/dreambocn/Verto/releases/latest) only. It is not yet published on Winget / Homebrew / AUR / Flathub.
 
-1. Download the `.deb` for your architecture from the [Release](https://github.com/dreambocn/neo-pot/releases/latest) page.
-2. Install with `apt-get`:
+## Windows
 
-   ```bash
-   sudo apt-get install ./Verto_{version}_amd64.deb
-   ```
+1. Download the installation package ending in `.exe` from the Latest [Release](https://github.com/dreambocn/Verto/releases/latest) page.
 
-> **Arch-based distros**: recent [Webkit2Gtk](https://archlinux.org/packages/extra/x86_64/webkit2gtk) versions can fail to start or crash with proprietary Nvidia drivers due to incomplete DMABUF support. Add `WEBKIT_DISABLE_DMABUF_RENDERER=1` to `/etc/environment` to disable DMABUF.
+    - 64-bit machine download `Verto_{version}_x64-setup.exe`
+    - 32-bit machine download `Verto_{version}_x86-setup.exe`
+    - arm64 machine download `Verto_{version}_arm64-setup.exe`
 
-## External Calls
+2. Double click the downloaded file to install it.
 
-Verto exposes a complete HTTP interface so it can be driven by other software. Send HTTP requests to `127.0.0.1:port`, where `port` is Verto's listening port (default `60828`, configurable in settings).
+### Troubleshooting
 
-### API Docs
+-   There is no interface after startup, and there is no response when clicking the tray icon.
+
+    Check if WebView2 is uninstalled/disabled, if so, install WebView2 manually or restore it.
+
+    If the enterprise edition system is inconvenient to install or cannot install WebView2, please download the version with the built-in WebView2 runtime `Verto_{version}_{arch}_fix_webview2_runtime-setup.exe` from the Latest [Release](https://github.com/dreambocn/Verto/releases/latest).
+
+## MacOS
+
+1. Download the installation package ending in `.dmg` from the Latest [Release](https://github.com/dreambocn/Verto/releases/latest) page. (If you are using Apple Silicon, please download the installation package named `Verto_{version}_aarch64.dmg`, otherwise download the installation package named `Verto_{version}_x64.dmg`)
+2. Double click the downloaded file to install it.
+
+### Troubleshooting
+
+-   "Verto" can’t be opened because the developer cannot be verified.
+
+    Click the Cancel button, then go to the Settings -> Privacy and Security page, click the Still Open button, and then click the Open button in the pop-up window. After that, there will be no more pop-up warnings when opening Verto.
+
+    If you cannot find the above options in Privacy & Security, or get error prompts such as broken files with Apple Silicon machines. Open Terminal.app and enter the following command (you may need to enter a password halfway through), then restart Verto:
+
+    ```bash
+    sudo xattr -d com.apple.quarantine /Applications/Verto.app
+    ```
+
+-   If you encounter a permission prompt every time you open it, or if you cannot perform a shortcut translation, please go to Settings -> Privacy & Security -> Supporting Features to remove Verto, and then re-add Verto.
+
+## Linux
+
+### Debian/Ubuntu
+
+1. Download the `deb` package matching your architecture from the Latest [Release](https://github.com/dreambocn/Verto/releases/latest) page.
+
+2. Install it with `apt-get`:
+
+    ```bash
+    sudo apt-get install ./Verto_{version}_amd64.deb
+    ```
+
+### Other distributions
+
+`rpm` packages and `AppImage` are also published on the Release page, just download the file matching your architecture.
+
+> [!WARNING]  
+> In newer version of [Webkit2Gtk](https://archlinux.org/packages/extra/x86_64/webkit2gtk), Because Nvidia Proprietary drives are not fully implemented DMABUF, it will cause failure to start and crash.<br>
+> Please downgrade or add the `WEBKIT_DISABLE_DMABUF_RENDERER=1` environment variable to `/etc/environment` (or other places where environment variables are set) to turn off the use of DMABUF.
+
+<div align="center">
+
+# External Calls
+
+</div>
+
+Verto provides a complete HTTP interface for integration with other software. You can call Verto by sending HTTP requests to `127.0.0.1:port`, where `port` is the listening port of Verto, default to `60828`, and can be changed in the app settings.
+
+## API Docs:
 
 ```bash
-POST "/"                                => Translate given text (body is the text)
-GET  "/config"                          => Open settings
-POST "/translate"                       => Translate given text (same as "/")
-GET  "/selection_translate"             => Translate selected text
-GET  "/input_translate"                 => Open input translation
-GET  "/ocr_recognize"                   => Run OCR on a screenshot
-GET  "/ocr_translate"                   => Translate a screenshot
-GET  "/ocr_recognize?screenshot=false"  => OCR without taking a screenshot
-GET  "/ocr_translate?screenshot=false"  => Translate without taking a screenshot
+POST "/" => Translate given text (body is text to translate)
+GET "/config" => Open settings
+POST "/translate" => Translate given text (same as "/")
+GET "/selection_translate" => Translate selected text
+GET "/input_translate" => Open input translation
+GET "/ocr_recognize" => Perform OCR on screenshot
+GET "/ocr_translate" => Perform translation on screenshot
+GET "/ocr_recognize?screenshot=false" => OCR without taking screenshot
+GET "/ocr_translate?screenshot=false" => Translate screenshot without taking screenshot
+GET "/ocr_recognize?screenshot=true" => OCR with screenshot
+GET "/ocr_translate?screenshot=true" => Translate screenshot
 ```
+
+## Example:
+
+-   Call translation by selection:
+
+    To call Verto's translation by selection, simply send a request to `127.0.0.1:port`:
+
+    E.g. using curl:
+
+    ```bash
+    curl "127.0.0.1:60828/selection_translate"
+    ```
+
+## OCR without internal screenshot
+
+This allows you to perform OCR/translation without using Verto's internal screenshot, so you can use your own screenshot tools. It also solves the problem where Verto's internal screenshot doesn't work on some platforms.
+
+### Workflow:
+
+1. Take screenshot using other tool
+2. Save screenshot to `$CACHE/com.verto.desktop/pot_screenshot_cut.png`
+3. Send request to `127.0.0.1:port/ocr_recognize?screenshot=false` to call
+
+> `$CACHE` is the system cache dir, e.g. `C:\Users\{username}\AppData\Local\com.verto.desktop\pot_screenshot_cut.png` on Windows.
 
 ### Example
 
-To trigger selection translation, send a request to `127.0.0.1:port`, e.g. with curl:
-
-```bash
-curl "127.0.0.1:60828/selection_translate"
-```
-
-### OCR Without Built-in Screenshot
-
-Use your own screenshot tool for OCR / translation. This also works around platforms where the built-in screenshot fails.
-
-1. Take a screenshot with another tool.
-2. Save it to `$CACHE/com.verto.desktop/pot_screenshot_cut.png`.
-3. Send a request to `127.0.0.1:port/ocr_recognize?screenshot=false`.
-
-> `$CACHE` is the system cache dir, e.g. on Windows `C:\Users\{username}\AppData\Local\com.verto.desktop\pot_screenshot_cut.png`.
-
-Example using Flameshot on Linux:
+OCR using Flameshot on Linux:
 
 ```bash
 rm ~/.cache/com.verto.desktop/pot_screenshot_cut.png && flameshot gui -s -p ~/.cache/com.verto.desktop/pot_screenshot_cut.png && curl "127.0.0.1:60828/ocr_recognize?screenshot=false"
 ```
 
-## ~~Existing Usages (Quick selection translation)~~
+## Existing Usages (Quick selection translation)
 
-> ~~These integrations rely on upstream Pot's Release extension assets (`pot.pbar` / `pot.popclipextz`), which Verto does not yet provide — kept here struck through.~~
+> [!NOTE]
+> Verto keeps the same HTTP interface and default port as Pot, so the extensions built for Pot work with Verto as well. Verto's own Release does not republish these extension files.
 
-### ~~SnipDo (Windows)~~
+### SnipDo (Windows)
 
-1. ~~Install SnipDo from the [Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7)~~
-2. ~~Download the SnipDo extension (`pot.pbar`) from the Release page~~
-3. ~~Double-click the file to install it~~
-4. ~~Select some text; a Verto icon appears at the top-right of the selection — click it to translate~~
+1. Download and install SnipDo in the [Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7)
+2. Download the SnipDo extension from Pot's Latest [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.pbar)
+3. Double click the downloaded file to install it.
+4. Select some text, you can see the icon in the upper right corner of the selection, click the icon to translate.
 
-### ~~PopClip (macOS)~~
+### PopClip (MacOS)
 
-1. ~~Install PopClip from the [App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12)~~
-2. ~~Download the PopClip extension (`pot.popclipextz`) from the Release page~~
-3. ~~Double-click the file to install it~~
-4. ~~Enable the extension in PopClip settings, then translate by selecting text~~
+1. Download and install PopClip in the [App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12)
+2. Download the PopClip extension from Pot's Latest [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.popclipextz)
+3. Double click the downloaded file to install it.
+4. Enable the extension in PopClip settings, and then you can translate by selecting text.
 
-### ~~Starry (Linux)~~
+### Starry (Linux)
 
-- ~~Github: [ccslykx/Starry](https://github.com/ccslykx/Starry) (still in development, compile manually)~~
+> Starry is still in the development stage, so you can only compile him manually
 
-## Wayland Support
+Github: [ccslykx/Starry](https://github.com/ccslykx/Starry)
 
-Support for Wayland varies across distributions. Here are solutions to common issues.
+<div align="center">
 
-### Shortcuts don't work
+# Wayland Support
 
-Due to Tauri's limited Wayland support, the in-app shortcut scheme does not work under Wayland. Set a system shortcut that calls Verto via `curl`, see [External Calls](#external-calls).
+</div>
 
-### Screenshot doesn't work
+Due to the varying levels of support for Wayland among different distributions, Verto itself cannot achieve perfect compatibility. However, here are some solutions to common issues that can be implemented through proper configuration, allowing Verto to run flawlessly on Wayland.
 
-On some pure Wayland environments (e.g. Hyprland) the built-in screenshot is unavailable. Use another screenshot tool instead, see [OCR Without Built-in Screenshot](#ocr-without-built-in-screenshot). Example config for Hyprland using `grim` and `slurp`:
+## Shortcut key cannot be used
+
+Due to Tauri's lack of support for Wayland, the shortcut key scheme in the Verto application cannot be used under Wayland.
+You can set the system shortcut and send a request with `curl` to call Verto, see [External Calls](#external-calls) for details
+
+## Screenshot doesn't work
+
+In some pure Wayland desktop environments/window managers (such as Hyprland), the built-in screenshot feature of Verto cannot be used. In this case, you can use other screenshot tools instead. For more details, please refer to the section [Not Using Built-in Screenshot](#not-using-built-in-screenshot).
+
+Below is a configuration example for Hyprland using `grim` and `slurp` to achieve screenshot functionality:
 
 ```conf
 bind = ALT, X, exec, grim -g "$(slurp)" ~/.cache/com.verto.desktop/pot_screenshot_cut.png && curl "127.0.0.1:60828/ocr_recognize?screenshot=false"
 bind = ALT, C, exec, grim -g "$(slurp)" ~/.cache/com.verto.desktop/pot_screenshot_cut.png && curl "127.0.0.1:60828/ocr_translate?screenshot=false"
 ```
 
-### Translation window follows the mouse
+Other desktop environments/window managers also have similar operations.
 
-Verto cannot get accurate mouse coordinates under Wayland, so the built-in behavior does not work. For some environments you can use window rules, e.g. Hyprland:
+## The translation window follows the mouse position.
+
+Due to the current inability of Verto to obtain accurate mouse coordinates under Wayland, its internal implementation cannot function properly.
+For certain desktop environments/window managers, it is possible to achieve window following mouse position by setting window rules. Here we take Hyprland as an example:
 
 ```conf
-windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate)
-windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate)
+windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate) # Translation window floating
+windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate) # Translation window follows the mouse position.
 ```
 
-## Manual Compilation
+<div align="center">
+
+# Internationalization
+
+</div>
+
+Verto's translation files are inherited from the upstream Pot project on [Weblate](https://hosted.weblate.org/engage/pot-app/). Verto is not connected to a translation platform of its own yet — to fix or add translations, edit the files under `src/i18n/locales/` and open a PR.
+
+<div align="center">
+
+# Contributors
+
+</div>
+
+Verto stands on the shoulders of Pot. Thanks to all upstream contributors:
+
+<img src="https://github.com/pot-app/.github/blob/master/pot-desktop-contributions.svg?raw=true" width="100%"/>
+
+## Manual compilation
 
 ### Requirements
 
-- Node.js >= 24.0.0
-- pnpm >= 10.0.0
-- Rust >= 1.80.0
+Node.js >= 24.0.0
 
-### Steps
+pnpm >= 10.0.0
+
+Rust >= 1.80.0
+
+### Start compilation
 
 1. Clone the repository
 
-   ```bash
-   git clone https://github.com/dreambocn/neo-pot.git
-   ```
+    ```bash
+    git clone https://github.com/dreambocn/Verto.git
+    ```
+
 2. Install dependencies
 
-   ```bash
-   cd neo-pot
-   pnpm install
-   ```
-3. Install system dependencies (Linux only)
+    ```bash
+    cd Verto
+    pnpm install
+    ```
 
-   ```bash
-   sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3
-   ```
-4. Develop (optional)
+3. Install dependencies(Only Linux)
 
-   ```bash
-   pnpm tauri dev
-   ```
+    ```bash
+    sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3
+    ```
+
+4. Development (Optional)
+
+    ```bash
+    pnpm tauri dev # Run the app in development mode
+    ```
+
 5. Build
+    ```bash
+    pnpm tauri build # Build into installation package
+    ```
 
-   ```bash
-   pnpm tauri build
-   ```
+<div align="center">
 
-## ~~Internationalization~~
+# Acknowledgement
 
-> ~~Translations were hosted on upstream Pot's [Weblate](https://hosted.weblate.org/engage/pot-app/) project; Verto has no dedicated translation platform yet.~~
+</div>
 
-## Thanks
-
-- [Pot](https://github.com/pot-app/pot-desktop) — the upstream project Verto continues from
-- [Tauri](https://github.com/tauri-apps/tauri) — a lightweight, friendly cross-platform GUI framework
-- [Bob](https://github.com/ripperhe/Bob) — inspiration
+-   [Pot](https://github.com/pot-app/pot-desktop) The upstream project Verto continues from.
+-   [Bob](https://github.com/ripperhe/Bob) Inspiration
+-   [bob-plugin-openai-translator](https://github.com/yetone/bob-plugin-openai-translator) OpenAI API Reference
+-   [@uiYzzi](https://github.com/uiYzzi) Implementation ideas
+-   [Tauri](https://github.com/tauri-apps/tauri) A user-friendly GUI framework.

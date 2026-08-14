@@ -2,13 +2,14 @@
 
 # Verto
 
-> **Verto** — 라틴어 *vertō*「돌리다, 번역하다」에서 따온 이름입니다.
-> [Pot](https://github.com/pot-app/pot-desktop)을 이어받아 개발한 크로스 플랫폼 선택 번역 & OCR 도구입니다: **선택하면 번역, 캡처하면 인식, 여러 엔진 병렬 실행.**
+> A cross-platform translator application
+>
+> **Verto** — 라틴어 _vertō_（「돌리다, 번역하다」）에서 온 이름입니다. [Pot](https://github.com/pot-app/pot-desktop)을 기반으로 계속 개발되는 프로젝트입니다: **선택한 텍스트는 바로 번역, 캡처한 화면은 바로 인식, 여러 엔진 동시 호출**.
 
-![License](https://img.shields.io/github/license/dreambocn/neo-pot.svg)
-![Tauri](https://img.shields.io/badge/Tauri-2.11-blue?logo=tauri)
+![License](https://img.shields.io/github/license/dreambocn/Verto.svg)
+![Tauri](https://img.shields.io/badge/Tauri-2.x-blue?logo=tauri)
 ![JavaScript](https://img.shields.io/badge/-JavaScript-yellow?logo=javascript&logoColor=white)
-![Rust](https://img.shields.io/badge/-Rust%202021-orange?logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/-Rust-orange?logo=rust&logoColor=white)
 ![Windows](https://img.shields.io/badge/-Windows-blue?logo=windows&logoColor=white)
 ![MacOS](https://img.shields.io/badge/-macOS-black?&logo=apple&logoColor=white)
 ![Linux](https://img.shields.io/badge/-Linux-yellow?logo=linux&logoColor=white)
@@ -37,7 +38,7 @@
 -   [설치](#installation)
 -   [외부호출](#external-calls)
 -   [Wayland 지원](#wayland-support)
--   [다국어](#internationalizationweblate)
+-   [다국어](#internationalization)
 -   [기여자](#contributors)
 -   [감사한 사람들](#thanks)
 
@@ -58,255 +59,368 @@
 | <img src="asset/eg4.gif"/>                                           | <img src="asset/eg5.gif"/>        | <img src="asset/eg6.gif"/>               |
 
 <div align="center">
-## 기능
 
-- [X] 여러 서비스 병렬 번역 ([지원 서비스](#지원-서비스))
-- [X] 여러 서비스 문자 인식 ([지원 서비스](#지원-서비스))
-- [X] 여러 서비스 음성 합성 ([지원 서비스](#지원-서비스))
-- [X] 단어장으로 내보내기 ([지원 서비스](#지원-서비스))
-- [X] 외부 호출 ([외부 호출](#외부-호출))
-- [X] 플러그인 시스템 ([플러그인 시스템](#플러그인-시스템))
-- [X] Windows, macOS, Linux 지원
-- [X] Wayland 지원 (KDE, Gnome, Hyprland에서 테스트)
-- [X] 다국어 지원
+# 기능
 
-## 지원 서비스
+</div>
 
-### 번역
+-   [x] 여러 번역 사이트를 사용한 동시번역 ([상세 페이지](#supported-services))
+-   [x] 문자인식 OCR ([상세 페이지](#supported-services))
+-   [x] 텍스트 음성 변환 ([상세 페이지](#supported-services))
+-   [x] 사전 앱에 내보내기 ([상세 페이지](#supported-services))
+-   [x] 외부호출 ([External Calls](#external-calls))
+-   [x] 플러그인 시스템 ([Plugin System](#plugin-system))
+-   [x] 운영체제 지원 - Windows, macOS and Linux
+-   [x] Wayland 지원 (Tested on KDE, Gnome and Hyprland)
+-   [x] 다중언어 지원
 
-- [X] [OpenAI](https://platform.openai.com/)
-- [X] [ChatGLM](https://www.zhipuai.cn/)
-- [X] [Gemini Pro](https://gemini.google.com/)
-- [X] [Ollama](https://www.ollama.com/) (오프라인)
-- [X] [Ali Translate](https://www.aliyun.com/product/ai/alimt)
-- [X] [Baidu Translate](https://fanyi.baidu.com/)
-- [X] [Caiyun](https://fanyi.caiyunapp.com/)
-- [X] [Tencent Transmart](https://transmart.qq.com/)
-- [X] [Volcengine Translate](https://translate.volcengine.com/)
-- [X] [NiuTrans](https://niutrans.com/)
-- [X] [Google Translate](https://translate.google.com)
-- [X] [Bing Translate](https://learn.microsoft.com/zh-cn/azure/cognitive-services/translator/)
-- [X] [Bing Dictionary](https://www.bing.com/dict)
-- [X] [DeepL](https://www.deepl.com/)
-- [X] [Youdao](https://ai.youdao.com/)
-- [X] [Cambridge Dictionary](https://dictionary.cambridge.org/)
-- [X] [Yandex](https://translate.yandex.com/)
+<div align="center">
 
-더 많은 서비스는 [플러그인 시스템](#플러그인-시스템) 참고
+# 상세 페이지
 
-### 문자 인식
+</div>
 
-- [X] 시스템 OCR (오프라인)
-  - [X] [Windows.Media.OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-22621) on Windows
-  - [X] [Apple Vision Framework](https://developer.apple.com/documentation/vision/recognizing_text_in_images) on macOS
-  - [X] [Tesseract OCR](https://github.com/tesseract-ocr) on Linux
-- [X] [Tesseract.js](https://tesseract.projectnaptha.com/) (오프라인)
-- [X] [Baidu](https://ai.baidu.com/tech/ocr/general)
-- [X] [Tencent](https://cloud.tencent.com/product/ocr-catalog)
-- [X] [Volcengine](https://www.volcengine.com/product/OCR)
-- [X] [iFlytek](https://www.xfyun.cn/services/common-ocr)
-- [X] [Tencent Image Translate](https://cloud.tencent.com/document/product/551/17232)
-- [X] [Baidu Image Translate](https://fanyi-api.baidu.com/product/22)
-- [X] [Simple LaTeX](https://simpletex.cn/)
+## 번역
 
-더 많은 서비스는 [플러그인 시스템](#플러그인-시스템) 참고
+-   [x] [OpenAI](https://platform.openai.com/)
+-   [x] [ChatGLM](https://www.zhipuai.cn/)
+-   [x] [Gemini Pro](https://gemini.google.com/)
+-   [x] [Ollama](https://www.ollama.com/) (Offline)
+-   [x] [Ali Translate](https://www.aliyun.com/product/ai/alimt)
+-   [x] [Baidu Translate](https://fanyi.baidu.com/)
+-   [x] [Caiyun](https://fanyi.caiyunapp.com/)
+-   [x] [Tencent Transmart](https://fanyi.qq.com/)
+-   [x] [Tencent Interactive Translate](https://transmart.qq.com/)
+-   [x] [Volcengine Translate](https://translate.volcengine.com/)
+-   [x] [NiuTrans](https://niutrans.com/)
+-   [x] [Google Translate](https://translate.google.com)
+-   [x] [Bing Translate](https://learn.microsoft.com/zh-cn/azure/cognitive-services/translator/)
+-   [x] [Bing Dictionary](https://www.bing.com/dict)
+-   [x] [DeepL](https://www.deepl.com/)
+-   [x] [Youdao](https://ai.youdao.com/)
+-   [x] [Cambridge Dictionary](https://dictionary.cambridge.org/)
+-   [x] [Yandex](https://translate.yandex.com/)
+-   [x] [Lingva](https://github.com/TheDavidDelta/lingva-translate)
+-   [x] [ECDICT](https://github.com/skywind3000/ECDICT)
+-   [x] [Tatoeba](https://tatoeba.org/) ([Plugin](https://github.com/pot-app/pot-app-translate-plugin-tatoeba))
 
-### 음성 합성
+추가항목은 다음을 참고 [Plugin System](#plugin-system)
 
-- [X] 시스템 TTS
+## 문자인식
 
-더 많은 서비스는 [플러그인 시스템](#플러그인-시스템) 참고
+-   [x] System OCR (Offline)
+    -   [x] [Windows.Media.OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine?view=winrt-22621) on Windows
+    -   [x] [Apple Vision Framework](https://developer.apple.com/documentation/vision/recognizing_text_in_images) on MacOS
+    -   [x] [Tesseract OCR](https://github.com/tesseract-ocr) on Linux
+-   [x] [Tesseract.js](https://tesseract.projectnaptha.com/) (Offline)
+-   [x] [Baidu](https://ai.baidu.com/tech/ocr/general)
+-   [x] [Tencent](https://cloud.tencent.com/product/ocr-catalog)
+-   [x] [Volcengine](https://www.volcengine.com/product/OCR)
+-   [x] [iflytek](https://www.xfyun.cn/services/common-ocr)
+-   [x] [Tencent Image Translate](https://cloud.tencent.com/document/product/551/17232)
+-   [x] [Baidu Image Translate](https://fanyi-api.baidu.com/product/22)
+-   [x] [Simple LaTeX](https://simpletex.cn/)
+-   [x] QR 코드 인식 (Offline)
+-   [x] [OCRSpace](https://ocr.space/) ([Plugin](https://github.com/pot-app/pot-app-recognize-plugin-template))
+-   [x] [Rapid](https://github.com/RapidAI/RapidOcrOnnx) (Offline [Plugin](https://github.com/pot-app/pot-app-recognize-plugin-rapid))
+-   [x] [Paddle](https://github.com/hiroi-sora/PaddleOCR-json) (Offline [Plugin](https://github.com/pot-app/pot-app-recognize-plugin-paddle))
 
-### 단어장
+추가항목은 다음을 참고 [Plugin System](#plugin-system)
 
-- [X] [Anki](https://apps.ankiweb.net/)
-- [X] [Eudic](https://dict.eudic.net/)
+## 문자-음성변환
 
-더 많은 서비스는 [플러그인 시스템](#플러그인-시스템) 참고
+-   [x] [Lingva](https://github.com/thedaviddelta/lingva-translate)
 
-## 플러그인 시스템
+추가항목은 다음을 참고 [Plugin System](#plugin-system)
 
-내장 서비스는 제한적이지만, 플러그인 시스템으로 기능을 확장할 수 있습니다.
+## 사전
 
-### 플러그인 설치
+-   [x] [Anki](https://apps.ankiweb.net/)
+-   [x] [Eudic](https://dict.eudic.net/)
+-   [x] [Youdao](https://www.youdao.com/) ([Plugin](https://github.com/pot-app/pot-app-collection-plugin-youdao))
+-   [x] [ShanBay](https://web.shanbay.com/web/main) ([Plugin](https://github.com/pot-app/pot-app-collection-plugin-shanbay))
 
-플러그인 파일의 확장자는 `.potext`입니다. `.potext` 파일을 내려받은 뒤 `환경설정 - 서비스 설정 - 외부 플러그인 추가 - 외부 플러그인 설치`에서 해당 파일을 선택하면 설치됩니다. 설치 후에는 서비스 목록에 추가되어 내장 서비스처럼 사용할 수 있습니다.
+추가항목은 다음을 참고 [Plugin System](#plugin-system)
 
-### 문제 해결
+<div align="center">
 
-- **지정된 모듈을 찾을 수 없음 (Windows)**: 시스템에 C++ 라이브러리가 없어 발생합니다. [여기](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170#visual-studio-2015-2017-2019-and-2022)에서 설치하세요.
-- **유효한 Win32 응용 프로그램이 아님 (Windows)**: 플러그인이 시스템 아키텍처와 맞지 않습니다. 올바른 아키텍처의 플러그인을 내려받으세요.
+# -플러그인- 시스템
 
-## 설치
+</div>
 
-> Verto는 현재 GitHub Release로만 배포됩니다. [Release](https://github.com/dreambocn/neo-pot/releases/latest) 페이지에서 플랫폼에 맞는 설치 파일을 내려받으세요.
+정해진 기본 설정항목 외에, -플러그인 시스템-을 통해 사용자가 원하는 기능을 추가할 수 있습니다.
 
-### Windows
+## -플러그인-의 설치
 
-1. [Release](https://github.com/dreambocn/neo-pot/releases/latest) 페이지에서 최신 `.exe` 설치 파일을 내려받습니다.
-   - x64: `Verto_{version}_x64-setup.exe`
-   - arm64: `Verto_{version}_arm64-setup.exe`
-2. 설치 파일을 더블 클릭해 설치합니다.
+Verto는 Pot의 플러그인 생태계와 호환됩니다. 설치가능한 플러그인 항목은 다음을 참고하세요 [Plugin List](https://pot-app.com/plugin.html). 그리고 필요한 항목을 다운받으십시오.
 
-> **실행 후 창이 없거나 트레이 아이콘이 반응하지 않음**: WebView2가 제거/비활성화되었는지 확인하고 다시 설치/복원하세요. 또는 WebView2 런타임이 포함된 빌드 `Verto_{version}_{arch}_fix_webview2_runtime-setup.exe`를 내려받으세요.
+플러그인의 확장자는 `.potext` 입니다. 다운받은 `.potext` 확장자 파일을 프로그램 설정메뉴 - 서비스 - Add External Plugin - Install External Plugin 메뉴에서 등록하여 설치합니다. 파일을 등록하면 해당 항목을 프로그램의 사용목록에 표시가 되어 사용이 가능해 집니다.
 
-### macOS
+### 문제해결
 
-1. [Release](https://github.com/dreambocn/neo-pot/releases/latest) 페이지에서 최신 `.dmg`를 내려받습니다 (Apple Silicon: `Verto_{version}_aarch64.dmg`, Intel: `Verto_{version}_x64.dmg`).
-2. Verto를 `Applications` 폴더로 드래그하면 설치가 완료됩니다.
+-   특정모듈을 불러오지 못할 때 (Windows)
 
-> **"개발자를 확인할 수 없음" 또는 "파일이 손상됨" 안내가 뜰 때**: 터미널에서 아래 명령을 실행한 뒤 앱을 다시 실행하세요:
->
-> ```bash
-> sudo xattr -d com.apple.quarantine /Applications/Verto.app
-> ```
->
-> 접근성 권한을 반복해서 요구하거나 선택 번역이 되지 않으면 `시스템 설정 - 개인정보 보호 및 보안 - 손쉬운 사용`에서 "Verto"를 제거한 뒤 다시 추가하세요.
+    C++ 라이브러리가 없을 때 이러한 문제가 주로 발생합니다. 다음페이지를 방문하여 필요한 라이브러리를 설치합니다. [참고 페이지](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170#visual-studio-2015-2017-2019-and-2022)
 
-### Linux (Debian / Ubuntu)
+-   유효하지 않은 Win32 프로그램 (Windows)
 
-1. [Release](https://github.com/dreambocn/neo-pot/releases/latest) 페이지에서 아키텍처에 맞는 `.deb`를 내려받습니다.
-2. `apt-get`으로 설치합니다:
+    시스템 또는 프로그램과 호환되지 않는 플러그인을 다운받아 설치한 경우입니다. 플러그인에서 적절한 파일을 다운받았는지 확인하시고 재설치 하십시오.
 
-   ```bash
-   sudo apt-get install ./Verto_{version}_amd64.deb
-   ```
+## -플러그인-의 개발
 
-> **Arch 계열**: 최신 [Webkit2Gtk](https://archlinux.org/packages/extra/x86_64/webkit2gtk) 버전은 Nvidia 독점 드라이버의 불완전한 DMABUF 구현 때문에 실행 실패나 크래시가 발생할 수 있습니다. `/etc/environment`에 `WEBKIT_DISABLE_DMABUF_RENDERER=1`을 추가해 DMABUF를 비활성화하세요.
+템플릿 [Template](https://pot-app.com/en/plugin.html#template) 항목에서 다양한 항목을 플러그인들을 찾을 수 있습니다 [Plugin List](https://pot-app.com/en/plugin.html). 이 곳에서 필요한 문서를 참고하십시오.
 
-## 외부 호출
+<div align="center">
 
-Verto는 다른 소프트웨어에서 호출할 수 있도록 완전한 HTTP 인터페이스를 제공합니다. `127.0.0.1:port`로 HTTP 요청을 보내면 호출되며, `port`는 Verto의 수신 포트(기본값 `60828`, 설정에서 변경 가능)입니다.
+# 설치방법
 
-### API 문서
+</div>
+
+> [!NOTE]
+> Verto는 현재 GitHub [Release](https://github.com/dreambocn/Verto/releases/latest)를 통해서만 배포되며, Winget / Homebrew / AUR / Flathub에는 아직 등록되어 있지 않습니다.
+
+## Windows 윈도우
+
+1. 최신버전 다운로드 페이지 [Release](https://github.com/dreambocn/Verto/releases/latest)에서 `.exe` 파일을 다운받습니다.
+
+    - 64-bit 버전 사용시, `Verto_{version}_x64-setup.exe`
+    - 32-bit 버전 사용시, `Verto_{version}_x86-setup.exe`
+    - arm64 버전 사용시, `Verto_{version}_arm64-setup.exe`
+
+2. 더블클릭하여 설치를 합니다.
+
+### 문제해결
+
+-   설치 후 프로그램창이 보이지 않거나 오른쪽 하단 시스템 트레이 항목에 아이콘이 표시되지 않을 경우,
+
+    윈도우-브라우저에서 사용하는 WebView2 기능이 설치되지 않았거나 비활성화 된 경우 입니다. 이 때는 WebView2 를 설치하거나 기능을 재설정 하십시오.
+
+    회사/기업 사용자의 경우 WebView2 를 설치할 수 없는 경우가 있습니다. 이 때는 [Release](https://github.com/dreambocn/Verto/releases/latest)에서 WebView2 런타임이 포함된 `Verto_{version}_{arch}_fix_webview2_runtime-setup.exe` 를 다운받으십시오.
+
+## MacOS 맥OS
+
+1. 최신버전 다운로드 페이지 [Release](https://github.com/dreambocn/Verto/releases/latest)에서 `.dmg` 파일을 다운받습니다. (Apple Silicon 사용자이면, 다음 파일명을 다운로드 합니다 `Verto_{version}_aarch64.dmg`, 기타 사용자는 다음 파일을 다운로드 합니다. `Verto_{version}_x64.dmg`)
+2. 더블클릭하여 설치를 합니다.
+
+### 문제해결
+
+-   "Verto" 을 열 수 없는 경우는 개발자 인증이 되지 않아서 입니다.
+
+    취소 버튼을 누르고 설정 메뉴로 들어갑니다 -> 개인정보 및 보안 메뉴에서 설정을 합니다.
+    열기 버튼을 클릭한 다음 팝업 창에서 열기 버튼을 클릭합니다. 그 이후에는 Verto를 열 때 더 이상 팝업 경고가 표시되지 않습니다.
+
+    개인정보 및 보안에서 위의 옵션을 찾을 수 없거나 Apple Silicon 컴퓨터에서 파일 손상과 같은 오류 메시지가 표시되는 경우. Terminal.app을 열고 다음 명령을 입력한 다음(중간에 비밀번호를 입력해야 할 수도 있음), Verto를 다시 시작합니다:
+
+    ```bash
+    sudo xattr -d com.apple.quarantine /Applications/Verto.app
+    ```
+
+-   열 때마다 권한 프롬프트가 나타나거나 바로 가기 번역을 수행할 수 없는 경우 설정 -> 개인정보 및 보안 -> 지원 기능으로 이동하여 Verto를 제거한 다음 Verto를 다시 추가하세요..
+
+## Linux
+
+### Debian/Ubuntu 데비안/우분투
+
+1. 최신버전 다운로드 페이지 [Release](https://github.com/dreambocn/Verto/releases/latest)에서 사용중인 아키텍처에 맞는 `deb` 파일을 다운받습니다.
+
+2. `apt-get` 으로 설치합니다:
+
+    ```bash
+    sudo apt-get install ./Verto_{version}_amd64.deb
+    ```
+
+### 그 외 배포판
+
+Release 페이지에서 `rpm` 패키지와 `AppImage` 도 함께 제공됩니다. 사용중인 아키텍처에 맞는 파일을 다운받으십시오.
+
+> [!WARNING]  
+> In newer version of [Webkit2Gtk](https://archlinux.org/packages/extra/x86_64/webkit2gtk), Because Nvidia Proprietary drives are not fully implemented DMABUF, it will cause failure to start and crash.<br>
+> Please downgrade or add the `WEBKIT_DISABLE_DMABUF_RENDERER=1` environment variable to `/etc/environment` (or other places where environment variables are set) to turn off the use of DMABUF.
+
+<div align="center">
+
+# 외부호출
+
+</div>
+
+Verto는 완벽한 HTTP 인터페이스를 제공합니다. 이를 통해 다른 프로그램과 연동해서 사용이 가능합니다. 타 프로그램은 HTTP requests를 `127.0.0.1:port` 주소로 보내어 활용할 수 있습니다. 기본 포트는 `60828`입니다. 이는 사용자 설정에서 변경이 가능합니다.
+
+## API 상세:
 
 ```bash
-POST "/"                                => 주어진 텍스트 번역 (body가 대상 텍스트)
-GET  "/config"                          => 설정 열기
-POST "/translate"                       => 주어진 텍스트 번역 ("/"와 동일)
-GET  "/selection_translate"             => 선택한 텍스트 번역
-GET  "/input_translate"                 => 입력 번역 열기
-GET  "/ocr_recognize"                   => 스크린샷 OCR 실행
-GET  "/ocr_translate"                   => 스크린샷 번역 실행
-GET  "/ocr_recognize?screenshot=false"  => 스크린샷 없이 OCR
-GET  "/ocr_translate?screenshot=false"  => 스크린샷 없이 번역
+POST "/" => Translate given text (body is text to translate)
+GET "/config" => Open settings
+POST "/translate" => Translate given text (same as "/")
+GET "/selection_translate" => Translate selected text
+GET "/input_translate" => Open input translation
+GET "/ocr_recognize" => Perform OCR on screenshot
+GET "/ocr_translate" => Perform translation on screenshot
+GET "/ocr_recognize?screenshot=false" => OCR without taking screenshot
+GET "/ocr_translate?screenshot=false" => Translate screenshot without taking screenshot
+GET "/ocr_recognize?screenshot=true" => OCR with screenshot
+GET "/ocr_translate?screenshot=true" => Translate screenshot
 ```
 
-### 예시
+## 예제:
 
-선택 번역을 호출하려면 `127.0.0.1:port`로 요청을 보내면 됩니다. 예를 들어 curl 사용 시:
+-   선택영역 자동번역:
 
-```bash
-curl "127.0.0.1:60828/selection_translate"
-```
+    "선택영역 자동번역"을 호출하려면 간단히 `127.0.0.1:port`에 호출요청을 합니다:
 
-### 내장 스크린샷을 사용하지 않기
+    E.g. curl 사용시:
 
-직접 준비한 스크린샷 도구로 OCR / 번역을 수행할 수 있습니다. 일부 플랫폼에서 내장 스크린샷이 동작하지 않는 문제도 해결됩니다.
+    ```bash
+    curl "127.0.0.1:60828/selection_translate"
+    ```
 
-1. 다른 도구로 스크린샷을 찍습니다.
-2. `$CACHE/com.verto.desktop/pot_screenshot_cut.png`에 저장합니다.
-3. `127.0.0.1:port/ocr_recognize?screenshot=false`로 요청을 보냅니다.
+## 자체스크린샷 미사용 OCR 기능
 
-> `$CACHE`는 시스템 캐시 디렉터리입니다. 예: Windows에서는 `C:\Users\{username}\AppData\Local\com.verto.desktop\pot_screenshot_cut.png`.
+OCR 및 번역을 위해서 Verto는 자체 스크린샷(화면캡쳐)기능을 사용하지 않을 수 있습니다. 자체 화면캡쳐 툴을 사용하면 특정환경에서 자체 스크린샷 기능이 정상적으로 동작하지 않는 것을 해결할 수 있습니다.
 
-Linux에서 Flameshot을 사용하는 예시:
+### Workflow:
+
+1. 타 스크린샷 프로그램을 사용하여 화면을 캡쳐합니다
+2. 캡쳐한 화면을 다음 위치에 저장합니다. `$CACHE/com.verto.desktop/pot_screenshot_cut.png`
+3. 외부호출을 통해 번역요청을 요청합니다. `127.0.0.1:port/ocr_recognize?screenshot=false`
+
+> `$CACHE` 는 시스템 캐시 폴더입니다. e.g. 윈도우는 다음경로를 확인하세요 `C:\Users\{username}\AppData\Local\com.verto.desktop\pot_screenshot_cut.png` .
+
+### 예제
+
+리눅스에서 Flameshot을 활용한 OCR:
 
 ```bash
 rm ~/.cache/com.verto.desktop/pot_screenshot_cut.png && flameshot gui -s -p ~/.cache/com.verto.desktop/pot_screenshot_cut.png && curl "127.0.0.1:60828/ocr_recognize?screenshot=false"
 ```
 
-## ~~기존 사용법 (빠른 선택 번역)~~
+## Existing Usages (Quick selection translation)
 
-> ~~이 연동들은 상위 Pot의 Release 확장 자산(`pot.pbar` / `pot.popclipextz`)에 의존하며, Verto는 아직 제공하지 않아 취소선으로 남겨 둡니다.~~
+> [!NOTE]
+> Verto는 Pot과 동일한 HTTP 인터페이스와 기본 포트를 사용하므로, Pot용으로 만들어진 아래 확장팩들을 그대로 Verto와 함께 사용할 수 있습니다. Verto의 Release에서는 이 확장팩 파일을 별도로 배포하지 않습니다.
 
-### ~~SnipDo (Windows)~~
+### SnipDo (Windows)
 
-1. ~~[Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7)에서 SnipDo 설치~~
-2. ~~Release 페이지에서 SnipDo 확장(`pot.pbar`) 내려받기~~
-3. ~~파일을 더블 클릭해 설치~~
-4. ~~텍스트를 선택하면 우상단에 Verto 아이콘이 나타나며, 클릭하면 번역~~
+1. SnipDo를 [Microsoft Store](https://apps.microsoft.com/store/detail/snipdo/9NPZ2TVKJVT7) 에서 다운받아 설치합니다.
+2. SnipDo 확장팩을 Pot의 최신버전 다운 경로에서 [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.pbar) 다운받습니다.
+3. 더블클릭하여 설치합니다.
+4. 특정단어를 선택하게 되면, 선택영역의 오른쪽 윗 부분에 번역아이콘이 보이게 됩니다. 클릭하여 번역을 진행합니다.
 
-### ~~PopClip (macOS)~~
+### PopClip (MacOS)
 
-1. ~~[App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12)에서 PopClip 설치~~
-2. ~~Release 페이지에서 PopClip 확장(`pot.popclipextz`) 내려받기~~
-3. ~~파일을 더블 클릭해 설치~~
-4. ~~PopClip 설정에서 확장을 활성화한 뒤 텍스트를 선택해 번역~~
+1. PopClip를 [App Store](https://apps.apple.com/us/app/popclip/id445189367?mt=12) 에서 다운받아 설치합니다.
+2. PopClip 확장팩을 Pot의 최신버전 다운 경로에서 [Release](https://github.com/pot-app/pot-desktop/releases/latest) (pot.popclipextz) 다운받습니다.
+3. 더블클릭하여 설치합니다.
+4. PopClip settings에서 기능을 활성화 하면 선택영역의 번역을 할 수 있습니다.
 
-### ~~Starry (Linux)~~
+### Starry (Linux)
 
-- ~~Github: [ccslykx/Starry](https://github.com/ccslykx/Starry) (개발 중, 수동 빌드 필요)~~
+> Starry는 아직 개발단계에 머물러 있습니다.따라서 사용자가 직업 컴파일해야 합니다.
 
-## Wayland 지원
+Github: [ccslykx/Starry](https://github.com/ccslykx/Starry)
 
-Wayland 지원 수준은 배포판마다 다릅니다. 아래는 자주 겪는 문제의 해결책입니다.
+<div align="center">
 
-### 단축키가 동작하지 않음
+# Wayland 지원
 
-Tauri의 제한적인 Wayland 지원 때문에 앱 내부 단축키 방식은 Wayland에서 동작하지 않습니다. `curl`로 Verto를 호출하는 시스템 단축키를 설정하세요. [외부 호출](#외부-호출)을 참고하세요.
+</div>
 
-### 스크린샷이 동작하지 않음
+배포판마다 Wayland에 대한 지원 수준이 다르기 때문에 Verto 자체로는 완벽한 호환성을 달성할 수 없습니다. 하지만 다음은 적절한 구성을 통해 구현할 수 있는 몇 가지 일반적인 문제에 대한 해결책으로, Wayland에서 Verto를 완벽하게 실행할 수 있습니다.
 
-일부 순수 Wayland 환경(예: Hyprland)에서는 내장 스크린샷을 사용할 수 없습니다. 다른 스크린샷 도구를 사용하세요. [내장 스크린샷을 사용하지 않기](#내장-스크린샷을-사용하지-않기)를 참고하세요. `grim`과 `slurp`를 사용하는 Hyprland 설정 예시:
+## 단축키를 적용할 수 없을 때,
+
+타우리Tauri는 웨이랜드Wayland를 지원하지 않기 때문에, Verto의 단축키 기능은 웨이랜드Waylan에서 사용할 수 없습니다.
+시스템 단축키를 설정하고 `curl`로 요청을 보내 Verto를 호출할 수 있으며, 자세한 내용은[External Calls](#external-calls) 을 참조하세요.
+
+## 단축키가 동작하지 않을 때,
+
+일부 순수 웨이랜드Wayland 데스크톱 환경/창 관리자(예: 하이프랜드)에서는 Verto의 기본 제공 스크린샷 기능을 사용할 수 없습니다. 이 경우 다른 스크린샷 도구를 대신 사용할 수 있습니다. 자세한 내용은 [Not Using Built-in Screenshot](#not-using-built-in-screenshot) 섹션을 참조하세요.
+
+아래는 스크린샷 기능을 구현하기 위해 `grim`과 `slurp`를 사용하는 Hyprland의 구성 예시입니다:
 
 ```conf
 bind = ALT, X, exec, grim -g "$(slurp)" ~/.cache/com.verto.desktop/pot_screenshot_cut.png && curl "127.0.0.1:60828/ocr_recognize?screenshot=false"
 bind = ALT, C, exec, grim -g "$(slurp)" ~/.cache/com.verto.desktop/pot_screenshot_cut.png && curl "127.0.0.1:60828/ocr_translate?screenshot=false"
 ```
 
-### 번역 창이 마우스를 따라감
+다른 데스크톱 환경/창 관리자도 비슷한 작업을 수행합니다.
 
-Wayland에서는 정확한 마우스 좌표를 얻을 수 없어 내장 동작이 정상적으로 작동하지 않습니다. 일부 환경에서는 창 규칙으로 구현할 수 있습니다. Hyprland 예시:
+## 번역창은 마우스 좌표를 따라갑니다.
+
+현재 웨이랜드Wayland에서 정확한 마우스 좌표를 얻을 수 없기 때문에 내부 구현이 제대로 작동하지 않습니다. 특정 데스크톱 환경/창 관리자의 경우 창 규칙을 설정하여 마우스 위치에 따른 창을 구현할 수 있습니다. 여기서는 하이프랜드Hyprland를 예로 들어보겠습니다:
 
 ```conf
-windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate)
-windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate)
+windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate) # Translation window floating
+windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate) # Translation window follows the mouse position.
 ```
 
-## 수동 빌드
+<div align="center">
 
-### 요구 사항
+# 다중언어 지원
 
-- Node.js >= 24.0.0
-- pnpm >= 10.0.0
-- Rust >= 1.80.0
+</div>
 
-### 빌드 절차
+Verto의 번역 파일은 상위 프로젝트인 Pot의 [Weblate](https://hosted.weblate.org/engage/pot-app/) 번역 결과를 이어받았습니다. Verto는 아직 별도의 번역 플랫폼을 사용하지 않으므로, 번역을 수정하거나 추가하려면 `src/i18n/locales/` 아래의 파일을 직접 수정하여 PR을 보내주세요.
 
-1. 저장소 클론
+<div align="center">
 
-   ```bash
-   git clone https://github.com/dreambocn/neo-pot.git
-   ```
-2. 의존성 설치
+# 기여자
 
-   ```bash
-   cd neo-pot
-   pnpm install
-   ```
-3. 시스템 의존성 설치 (Linux 전용)
+</div>
 
-   ```bash
-   sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3
-   ```
-4. 개발 실행 (선택)
+Verto는 Pot의 어깨 위에 서 있습니다. 모든 상위 프로젝트 기여자분들께 감사드립니다:
 
-   ```bash
-   pnpm tauri dev
-   ```
+<img src="https://github.com/pot-app/.github/blob/master/pot-desktop-contributions.svg?raw=true" width="100%"/>
+
+## 사용자 컴파일
+
+### 요구사항
+
+Node.js >= 24.0.0
+
+pnpm >= 10.0.0
+
+Rust >= 1.80.0
+
+### 컴파일 방법
+
+1. repository을 복사합니다
+
+    ```bash
+    git clone https://github.com/dreambocn/Verto.git
+    ```
+
+2. dependencies를 설치합니다
+
+    ```bash
+    cd Verto
+    pnpm install
+    ```
+
+3. (Only Linux) dependencies를 설치합니다
+
+    ```bash
+    sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3
+    ```
+
+4. 개발모드 (Optional)
+
+    ```bash
+    pnpm tauri dev # Run the app in development mode
+    ```
+
 5. 빌드
+    ```bash
+    pnpm tauri build # Build into installation package
+    ```
 
-   ```bash
-   pnpm tauri build
-   ```
+<div align="center">
 
-## ~~다국어화~~
+# 관련사항
 
-> ~~번역은 상위 Pot의 [Weblate](https://hosted.weblate.org/engage/pot-app/) 프로젝트에서 관리되었으며, Verto는 아직 독립적인 번역 플랫폼이 없습니다.~~
+</div>
 
-## 감사의 말
-
-- [Pot](https://github.com/pot-app/pot-desktop) — Verto가 이어받아 개발하는 상위 프로젝트
-- [Tauri](https://github.com/tauri-apps/tauri) — 가볍고 친화적인 크로스 플랫폼 GUI 프레임워크
-- [Bob](https://github.com/ripperhe/Bob) — 영감을 준 프로젝트
+-   [Pot](https://github.com/pot-app/pot-desktop) The upstream project Verto continues from.
+-   [Bob](https://github.com/ripperhe/Bob) Inspiration
+-   [bob-plugin-openai-translator](https://github.com/yetone/bob-plugin-openai-translator) OpenAI API Reference
+-   [@uiYzzi](https://github.com/uiYzzi) Implementation ideas
+-   [Tauri](https://github.com/tauri-apps/tauri) A user-friendly GUI framework.
