@@ -204,6 +204,8 @@ The [Template](https://pot-app.com/en/plugin.html#template) section in the [Plug
 
 ### Troubleshooting
 
+> Note: The author is currently on a tight budget and has not yet purchased an Apple developer certificate (Developer ID, $99/year), so the macOS build is not signed or notarized for now. This causes the system to block it on first launch — just follow the steps below once and it will work normally, with no impact on any feature. Proper signing will be added when circumstances allow.
+
 -   "Verto" can’t be opened because the developer cannot be verified.
 
     Click the Cancel button, then go to the Settings -> Privacy and Security page, click the Still Open button, and then click the Open button in the pop-up window. After that, there will be no more pop-up warnings when opening Verto.
@@ -211,7 +213,7 @@ The [Template](https://pot-app.com/en/plugin.html#template) section in the [Plug
     If you cannot find the above options in Privacy & Security, or get error prompts such as broken files with Apple Silicon machines. Open Terminal.app and enter the following command (you may need to enter a password halfway through), then restart Verto:
 
     ```bash
-    sudo xattr -d com.apple.quarantine /Applications/Verto.app
+    sudo xattr -cr /Applications/Verto.app
     ```
 
 -   If you encounter a permission prompt every time you open it, or if you cannot perform a shortcut translation, please go to Settings -> Privacy & Security -> Supporting Features to remove Verto, and then re-add Verto.

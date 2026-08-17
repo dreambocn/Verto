@@ -204,6 +204,8 @@ Verto 兼容 Pot 的插件生态，你可以在 [Plugin List](https://pot-app.co
 
 ### 故障排除
 
+> 说明：作者目前财力微薄，尚未购买 Apple 开发者证书（Developer ID，99 美元/年），因此 macOS 版本暂未做签名与公证。这会导致首次打开时被系统拦下，按下方步骤操作一次即可正常使用，不影响任何功能。待日后条件允许会补上正式签名。
+
 -   由于开发者无法验证，“Verto”无法打开。
 
     点击 取消 按钮，然后去 设置 -> 隐私与安全性 页面，点击 仍要打开 按钮，然后在弹出窗口里点击 打开 按钮即可，以后打开 Verto 就再也不会有任何弹窗告警了
@@ -211,7 +213,7 @@ Verto 兼容 Pot 的插件生态，你可以在 [Plugin List](https://pot-app.co
     如果在 隐私与安全性 中找不到以上选项，或启动时提示文件损坏。打开 Terminal.app，并输入以下命令，然后重启 Verto 即可：
 
     ```bash
-    sudo xattr -d com.apple.quarantine /Applications/Verto.app
+    sudo xattr -cr /Applications/Verto.app
     ```
 
 -   如果每次打开时都遇到辅助功能权限提示，或者无法进行划词翻译，请前往设置 -> 隐私与安全 -> 辅助功能，移除 “Verto”，并重新添加 “Verto”。
