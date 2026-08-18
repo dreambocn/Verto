@@ -1,7 +1,6 @@
 import { LazyStore } from '@tauri-apps/plugin-store';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 import { watch } from '@tauri-apps/plugin-fs';
-import { reloadStore } from './tauri-commands';
 
 // v2 plugin-store：Store 的构造函数是私有的（new Store() 会在运行时抛错，导致白屏），
 // 用 LazyStore（公开构造、同步不抛、首次访问懒加载）。initStore 用真实路径重建实例。
@@ -63,8 +62,17 @@ export function updateConfigSnapshot(key, value) {
 // 写配置。不走 useConfig 的地方用这个，别直接 store.set —— 那样快照会留在旧值上，
 // 之后才挂载的组件读 readConfigSync 就拿到过期数据。
 export async function setConfig(key, value) {
-    updateConfigSnapshot(key, value);
-    await store.set(key, value);
+    return setConfigs([[key, value]]);
+}
+
+// 一次写多项，只 save 一次。save 会整份重写 config.json，并唤醒**每个**打开的窗口的
+// 文件监听 —— 所以成对写入（窗口位置 x/y、窗口尺寸宽/高）必须走这里，
+// 否则拖一次窗口就是两次整文件写盘 + 两轮跨窗口重载。
+export async function setConfigs(entries) {
+    for (const [key, value] of entries) {
+        updateConfigSnapshot(key, value);
+        await store.set(key, value);
+    }
     await store.save();
 }
 
@@ -73,9 +81,13 @@ export async function setConfig(key, value) {
 export async function startConfigWatch() {
     try {
         await watch(appConfigPath, async () => {
+            // 只 reload 一次。Rust 侧 StoreWrapper 持有的就是同一个 Store 实例 ——
+            // tauri-plugin-store 的 StoreBuilder::build_inner 对同一路径直接返回已缓存的
+            // Arc，而 Rust 的 config_dir()/identifier/config.json 与 JS 的
+            // appConfigDir()+config.json 解析到同一路径。原来还额外调一次 reload_store，
+            // 等于每次配置变更在每个打开的窗口里都多读一遍、多解析一遍 config.json。
             await store.reload();
             await loadConfigSnapshot();
-            await reloadStore();
         });
     } catch (e) {
         console.error('watch config.json failed:', e);

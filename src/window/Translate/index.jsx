@@ -14,7 +14,7 @@ import { EMPTY_PLUGIN_LIST, loadPluginList } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
-import { readConfigSync, readServiceInstanceConfigs, setConfig } from '../../utils/store';
+import { readConfigSync, readServiceInstanceConfigs, setConfigs } from '../../utils/store';
 import { info } from '@tauri-apps/plugin-log';
 const appWindow = getCurrentWebviewWindow()
 
@@ -122,8 +122,10 @@ export default function Translate() {
                         const monitor = await currentMonitor();
                         const factor = monitor.scaleFactor;
                         position = position.toLogical(factor);
-                        await setConfig('translate_window_position_x', parseInt(position.x));
-                        await setConfig('translate_window_position_y', parseInt(position.y));
+                        await setConfigs([
+                            ['translate_window_position_x', parseInt(position.x)],
+                            ['translate_window_position_y', parseInt(position.y)],
+                        ]);
                     }
                 }, 100);
             });
@@ -147,8 +149,10 @@ export default function Translate() {
                         const monitor = await currentMonitor();
                         const factor = monitor.scaleFactor;
                         size = size.toLogical(factor);
-                        await setConfig('translate_window_height', parseInt(size.height));
-                        await setConfig('translate_window_width', parseInt(size.width));
+                        await setConfigs([
+                            ['translate_window_height', parseInt(size.height)],
+                            ['translate_window_width', parseInt(size.width)],
+                        ]);
                     }
                 }, 100);
             });

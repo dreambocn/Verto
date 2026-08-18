@@ -170,7 +170,6 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            reload_store,
             get_text,
             cut_image,
             get_base64,

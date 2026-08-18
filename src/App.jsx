@@ -19,7 +19,7 @@ const loadWindow = WINDOW_LOADERS[appWindow.label];
 const CurrentWindow = loadWindow ? lazy(loadWindow) : null;
 
 export default function App() {
-    const [devMode] = useConfig('dev_mode', false);
+    const [, , getDevMode] = useConfig('dev_mode', false);
     const [appTheme] = useConfig('app_theme', 'system');
     const [appLanguage] = useConfig('app_language', 'en');
     const [appFont] = useConfig('app_font', 'default');
@@ -28,38 +28,29 @@ export default function App() {
     const { setTheme } = useTheme();
     const { i18n } = useTranslation();
 
+    // 只注册一次并在卸载时摘掉。原来两个分支各 addEventListener 且不返回清理函数，
+    // dev_mode 每变一次就多挂一个永久监听 —— 而窗口是隐藏复用、webview 从不销毁的，
+    // 于是此后每次按键都要跑一遍所有陈旧的 handler。
+    // dev_mode 改从 getDevMode() 现读，它就不必再进依赖数组。
     useEffect(() => {
-        if (devMode !== null && devMode) {
-            document.addEventListener('keydown', async (e) => {
-                let allowKeys = ['c', 'v', 'x', 'a', 'z', 'y'];
-                if (e.ctrlKey && !allowKeys.includes(e.key.toLowerCase())) {
-                    e.preventDefault();
-                }
-                if (e.key === 'F12') {
-                    await openDevtools();
-                }
-                if (e.key.startsWith('F') && e.key.length > 1) {
-                    e.preventDefault();
-                }
-                if (e.key === 'Escape') {
-                    await appWindow.close();
-                }
-            });
-        } else {
-            document.addEventListener('keydown', async (e) => {
-                let allowKeys = ['c', 'v', 'x', 'a', 'z', 'y'];
-                if (e.ctrlKey && !allowKeys.includes(e.key.toLowerCase())) {
-                    e.preventDefault();
-                }
-                if (e.key.startsWith('F') && e.key.length > 1) {
-                    e.preventDefault();
-                }
-                if (e.key === 'Escape') {
-                    await appWindow.close();
-                }
-            });
-        }
-    }, [devMode]);
+        const onKeyDown = async (e) => {
+            const allowKeys = ['c', 'v', 'x', 'a', 'z', 'y'];
+            if (e.ctrlKey && !allowKeys.includes(e.key.toLowerCase())) {
+                e.preventDefault();
+            }
+            if (e.key === 'F12' && getDevMode()) {
+                await openDevtools();
+            }
+            if (e.key.startsWith('F') && e.key.length > 1) {
+                e.preventDefault();
+            }
+            if (e.key === 'Escape') {
+                await appWindow.close();
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, []);
 
     useEffect(() => {
         if (appTheme === null) return;

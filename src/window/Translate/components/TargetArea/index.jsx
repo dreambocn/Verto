@@ -74,9 +74,13 @@ export default function TargetArea(props) {
     const sourceText = useAtomValue(sourceTextAtom);
     const sourceLanguage = useAtomValue(sourceLanguageAtom);
     const targetLanguage = useAtomValue(targetLanguageAtom);
-    const [autoCopy] = useConfig('translate_auto_copy', 'disable');
-    const [hideWindow] = useConfig('translate_hide_window', false);
-    const [clipboardMonitor] = useConfig('clipboard_monitor', false);
+    // 这三项只在结果回来之后决定「复制什么 / 要不要通知 / 要不要隐藏窗口」，与要不要
+    // 发起翻译无关，所以取 getter 形式在回调里现读，不进下面那个 effect 的依赖数组。
+    // 进依赖的话，托盘菜单点一次「自动复制」就会让每个已挂载的 TargetArea（默认 6 个）
+    // 把同一段文本重新翻译一遍 —— 6 次真实的翻译 API 请求。
+    const [autoCopy, , getAutoCopy] = useConfig('translate_auto_copy', 'disable');
+    const [hideWindow, , getHideWindow] = useConfig('translate_hide_window', false);
+    const [clipboardMonitor, , getClipboardMonitor] = useConfig('clipboard_monitor', false);
 
     const detectLanguage = useAtomValue(detectLanguageAtom);
     const [ttsPluginInfo, setTtsPluginInfo] = useState();
@@ -92,36 +96,25 @@ export default function TargetArea(props) {
         }
     }, [error]);
 
+    // 这三项要等配置加载完才能判断，但它们只从 null 翻转一次；用一个派生布尔进依赖，
+    // 首帧配置就绪时补跑一次，之后再改它们的值就不会重新触发翻译了。
+    const clipboardConfigReady = autoCopy !== null && hideWindow !== null && clipboardMonitor !== null;
+
     // listen to translation
     useEffect(() => {
         setResult('');
         setError('');
-        if (
-            sourceText.trim() !== '' &&
-            sourceLanguage &&
-            targetLanguage &&
-            autoCopy !== null &&
-            hideWindow !== null &&
-            clipboardMonitor !== null
-        ) {
-            if (autoCopy === 'source' && !clipboardMonitor) {
+        if (sourceText.trim() !== '' && sourceLanguage && targetLanguage && clipboardConfigReady) {
+            if (getAutoCopy() === 'source' && !getClipboardMonitor()) {
                 writeText(sourceText).then(() => {
-                    if (hideWindow) {
+                    if (getHideWindow()) {
                         sendNotification({ title: t('common.write_clipboard'), body: sourceText });
                     }
                 });
             }
             translate();
         }
-    }, [
-        sourceText,
-        sourceLanguage,
-        targetLanguage,
-        autoCopy,
-        hideWindow,
-        currentTranslateServiceInstanceKey,
-        clipboardMonitor,
-    ]);
+    }, [sourceText, sourceLanguage, targetLanguage, currentTranslateServiceInstanceKey, clipboardConfigReady]);
 
     // todo: history panel use service instance key
     const addToHistory = async (text, source, target, serviceInstanceKey, result) => {
@@ -205,18 +198,18 @@ export default function TargetArea(props) {
                                 typeof v === 'string' ? v.trim() : v
                             );
                         }
-                        if (index === 0 && !clipboardMonitor) {
-                            switch (autoCopy) {
+                        if (index === 0 && !getClipboardMonitor()) {
+                            switch (getAutoCopy()) {
                                 case 'target':
                                     writeText(v).then(() => {
-                                        if (hideWindow) {
+                                        if (getHideWindow()) {
                                             sendNotification({ title: t('common.write_clipboard'), body: v });
                                         }
                                     });
                                     break;
                                 case 'source_target':
                                     writeText(sourceText.trim() + '\n\n' + v).then(() => {
-                                        if (hideWindow) {
+                                        if (getHideWindow()) {
                                             sendNotification({
                                                 title: t('common.write_clipboard'),
                                                 body: sourceText.trim() + '\n\n' + v,
@@ -278,18 +271,18 @@ export default function TargetArea(props) {
                                     typeof v === 'string' ? v.trim() : v
                                 );
                             }
-                            if (index === 0 && !clipboardMonitor) {
-                                switch (autoCopy) {
+                            if (index === 0 && !getClipboardMonitor()) {
+                                switch (getAutoCopy()) {
                                     case 'target':
                                         writeText(v).then(() => {
-                                            if (hideWindow) {
+                                            if (getHideWindow()) {
                                                 sendNotification({ title: t('common.write_clipboard'), body: v });
                                             }
                                         });
                                         break;
                                     case 'source_target':
                                         writeText(sourceText.trim() + '\n\n' + v).then(() => {
-                                            if (hideWindow) {
+                                            if (getHideWindow()) {
                                                 sendNotification({
                                                     title: t('common.write_clipboard'),
                                                     body: sourceText.trim() + '\n\n' + v,
@@ -505,9 +498,9 @@ export default function TargetArea(props) {
                         ) : (
                             <div>
                                 {result['pronunciations'] &&
-                                    result['pronunciations'].map((pronunciation) => {
+                                    result['pronunciations'].map((pronunciation, i) => {
                                         return (
-                                            <div key={nanoid()}>
+                                            <div key={i}>
                                                 {pronunciation['region'] && (
                                                     <span
                                                         className={`text-[${appFontSize}px] mr-[12px] text-default-500`}
@@ -534,13 +527,13 @@ export default function TargetArea(props) {
                                         );
                                     })}
                                 {result['explanations'] &&
-                                    result['explanations'].map((explanations) => {
+                                    result['explanations'].map((explanations, i) => {
                                         return (
-                                            <div key={nanoid()}>
+                                            <div key={i}>
                                                 {explanations['explains'] &&
                                                     explanations['explains'].map((explain, index) => {
                                                         return (
-                                                            <span key={nanoid()}>
+                                                            <span key={index}>
                                                                 {index === 0 ? (
                                                                     <>
                                                                         <span
@@ -558,7 +551,6 @@ export default function TargetArea(props) {
                                                                 ) : (
                                                                     <span
                                                                         className={`text-[${appFontSize - 2}px] text-default-500 select-text mr-1`}
-                                                                        key={nanoid()}
                                                                     >
                                                                         {explain}
                                                                     </span>
@@ -571,9 +563,9 @@ export default function TargetArea(props) {
                                     })}
                                 <br />
                                 {result['associations'] &&
-                                    result['associations'].map((association) => {
+                                    result['associations'].map((association, i) => {
                                         return (
-                                            <div key={nanoid()}>
+                                            <div key={i}>
                                                 <span className={`text-[${appFontSize}px] text-default-500`}>
                                                     {association}
                                                 </span>
@@ -583,7 +575,7 @@ export default function TargetArea(props) {
                                 {result['sentence'] &&
                                     result['sentence'].map((sentence, index) => {
                                         return (
-                                            <div key={nanoid()}>
+                                            <div key={index}>
                                                 <span className={`text-[${appFontSize - 2}px] mr-[12px]`}>
                                                     {index + 1}.
                                                 </span>

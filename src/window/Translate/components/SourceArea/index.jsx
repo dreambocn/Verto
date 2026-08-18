@@ -285,15 +285,19 @@ export default function SourceArea(props) {
         setDetectLanguage(await detect(text));
     };
 
-    let sourceTextChangeTimer = null;
+    // 计时器必须放在 ref 里。写成组件体里的 let 时它每次渲染都被重置为 null，而
+    // setSourceText 会在两次按键之间触发重渲染 —— clearTimeout 永远看不到上一个计时器，
+    // 于是打 N 个字就排队 N 个 1 秒后触发的定时器，每个都跑一次语言检测（网络请求）
+    // 再 syncSourceText 扇出到每个 TargetArea 的完整翻译。
+    const sourceTextChangeTimer = useRef(null);
     const changeSourceText = async (text) => {
         setDetectLanguage('');
         await setSourceText(text);
         if (dynamicTranslate) {
-            if (sourceTextChangeTimer) {
-                clearTimeout(sourceTextChangeTimer);
+            if (sourceTextChangeTimer.current) {
+                clearTimeout(sourceTextChangeTimer.current);
             }
-            sourceTextChangeTimer = setTimeout(() => {
+            sourceTextChangeTimer.current = setTimeout(() => {
                 detect_language(text).then(() => {
                     syncSourceText();
                 });

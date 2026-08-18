@@ -11,8 +11,9 @@ export const EMPTY_PLUGIN_LIST = Object.freeze(
 );
 
 // appConfigDir() 每次都是一次 IPC，而每个带图标的插件都要用它拼绝对路径。取一次缓存住。
+// 导出给 invoke_plugin 复用 —— 那条路径每次调用插件服务都要拼一遍绝对路径。
 let appConfigDirPromise = null;
-const getAppConfigDir = () => (appConfigDirPromise ??= appConfigDir());
+export const getAppConfigDir = () => (appConfigDirPromise ??= appConfigDir());
 
 /// 扫一类插件目录，返回 `{ 插件名: info }`。只关心单个类型时直接用它，
 /// 不必 loadPluginList([t]) 再把结果拆出来。

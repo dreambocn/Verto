@@ -20,16 +20,16 @@ export default function Screenshot() {
     const imgRef = useRef();
 
     useEffect(() => {
-        currentMonitor().then((monitor) => {
-            const position = monitor.position;
-            screenshot(position.x, position.y).then(() => {
-                appCacheDir().then((appCacheDirPath) => {
-                    join(appCacheDirPath, 'pot_screenshot.png').then((filePath) => {
-                        setImgurl(convertFileSrc(filePath));
-                    });
-                });
-            });
-        });
+        // 截图文件的路径是常量，跟截在哪块屏、截得多慢都没关系。原来把它串在
+        // screenshot() 之后，等于在最慢的那步（整屏抓图 + PNG 编码）后面又多压了
+        // 两次 IPC 往返 —— 而遮罩层的显示挂在 <img> 的 onLoad 上，这两次往返
+        // 全都算进用户能看见的延迟里。改成与截图并行算好。
+        const filePathReady = appCacheDir().then((dir) => join(dir, 'pot_screenshot.png'));
+        currentMonitor()
+            .then((monitor) => screenshot(monitor.position.x, monitor.position.y))
+            .then(() => filePathReady)
+            .then((filePath) => setImgurl(convertFileSrc(filePath)))
+            .catch((e) => console.error('screenshot failed:', e));
     }, []);
 
     return (

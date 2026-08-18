@@ -1,6 +1,5 @@
 use crate::blocking::in_place;
 use crate::config::get;
-use crate::config::StoreWrapper;
 use crate::error::Error;
 use crate::window::wait_for_selection_settled;
 use crate::StringWrapper;
@@ -39,12 +38,6 @@ pub fn get_text(state: tauri::State<StringWrapper>) -> String {
         wait_for_selection_settled();
         state.0.lock().unwrap().to_string()
     })
-}
-
-#[tauri::command]
-pub fn reload_store() {
-    let state = APP.get().unwrap().state::<StoreWrapper>();
-    state.0.reload().unwrap();
 }
 
 #[tauri::command(async)]

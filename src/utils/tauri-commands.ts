@@ -46,8 +46,6 @@ export const takeInitialText = (): Promise<string> => {
 export const langDetect = (text: string): Promise<string> => invoke('lang_detect', { text });
 
 // ── 配置 / 代理 / 存储 ───────────────────────────────────────
-export const reloadStore = (): Promise<void> => invoke('reload_store');
-
 export const setProxy = (): Promise<boolean> => invoke('set_proxy');
 
 export const unsetProxy = (): Promise<boolean> => invoke('unset_proxy');

@@ -38,9 +38,12 @@ export default function History() {
         refreshPluginList();
     }, []);
 
+    // 只跟 page 走。total 只喂给 Pagination 算总页数（Math.ceil(total/20)），
+    // 不参与决定取哪一页；放进依赖的话，init() 把 total 从 0 填上之后
+    // 会用同样的 page 把同一条 SELECT 再跑一遍。
     useEffect(() => {
         getData();
-    }, [total, page]);
+    }, [page]);
 
     const init = async () => {
         // getHistoryDb 已保证表存在，不会再撞 "no such table"

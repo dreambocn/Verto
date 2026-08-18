@@ -1,5 +1,5 @@
 import { BrowserRouter, useLocation, useRoutes } from 'react-router-dom';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { Card, Divider } from '@heroui/react';
 import { useTranslation } from 'react-i18next';
@@ -111,7 +111,7 @@ function Config() {
                         osType === 'Linux' ? 'h-[calc(100vh-38px)]' : 'h-[calc(100vh-36px)]'
                     }`}
                 >
-                    {page}
+                    <Suspense fallback={<div />}>{page}</Suspense>
                 </div>
             </div>
             <MigrationModal

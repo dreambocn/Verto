@@ -23,9 +23,12 @@ let recognizeId = 0;
 
 export default function TextArea(props) {
     const { serviceInstanceConfigMap } = props;
-    const [autoCopy] = useConfig('recognize_auto_copy', false);
-    const [deleteNewline] = useConfig('recognize_delete_newline', false);
-    const [hideWindow] = useConfig('recognize_hide_window', false);
+    // 与翻译窗口同理：这三项只影响识别结果回来之后怎么处理，取 getter 在回调里现读，
+    // 不进 effect 依赖 —— 否则在设置里拨一下开关，就会拿同一张几 MB 的图重跑一次识别
+    // （云端服务是一次真实的网络 OCR 请求，内置服务是一次 system_ocr 子进程）。
+    const [autoCopy, , getAutoCopy] = useConfig('recognize_auto_copy', false);
+    const [deleteNewline, , getDeleteNewline] = useConfig('recognize_delete_newline', false);
+    const [hideWindow, , getHideWindow] = useConfig('recognize_hide_window', false);
     const recognizeFlag = useAtomValue(recognizeFlagAtom);
     const currentServiceInstanceKey = useAtomValue(currentServiceInstanceKeyAtom);
     const language = useAtomValue(languageAtom);
@@ -36,16 +39,13 @@ export default function TextArea(props) {
     const pluginList = useAtomValue(pluginListAtom) ?? EMPTY_PLUGIN_INFO;
     const { t } = useTranslation();
 
+    // 只从 null 翻转一次，用它进依赖补上首帧配置就绪那一次，之后改值不再重跑识别
+    const resultConfigReady = autoCopy !== null && deleteNewline !== null && hideWindow !== null;
+
     useEffect(() => {
         setText('');
         setError('');
-        if (
-            base64 !== '' &&
-            currentServiceInstanceKey &&
-            autoCopy !== null &&
-            deleteNewline !== null &&
-            hideWindow !== null
-        ) {
+        if (base64 !== '' && currentServiceInstanceKey && resultConfigReady) {
             setLoading(true);
             if (getServiceSouceType(currentServiceInstanceKey) === ServiceSourceType.PLUGIN) {
                 if (language in pluginList[getServiceName(currentServiceInstanceKey)].language) {
@@ -61,14 +61,14 @@ export default function TextArea(props) {
                             (v) => {
                                 if (recognizeId !== id) return;
                                 v = v.trim();
-                                if (deleteNewline) {
+                                if (getDeleteNewline()) {
                                     v = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
                                 }
                                 setText(v);
                                 setLoading(false);
-                                if (autoCopy) {
+                                if (getAutoCopy()) {
                                     writeText(v).then(() => {
-                                        if (hideWindow) {
+                                        if (getHideWindow()) {
                                             sendNotification({
                                                 title: t('common.write_clipboard'),
                                                 body: v,
@@ -102,14 +102,14 @@ export default function TextArea(props) {
                             (v) => {
                                 if (recognizeId !== id) return;
                                 v = v.trim();
-                                if (deleteNewline) {
+                                if (getDeleteNewline()) {
                                     v = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
                                 }
                                 setText(v);
                                 setLoading(false);
-                                if (autoCopy) {
+                                if (getAutoCopy()) {
                                     writeText(v).then(() => {
-                                        if (hideWindow) {
+                                        if (getHideWindow()) {
                                             sendNotification({
                                                 title: t('common.write_clipboard'),
                                                 body: v,
@@ -130,7 +130,7 @@ export default function TextArea(props) {
                 }
             }
         }
-    }, [base64, currentServiceInstanceKey, language, recognizeFlag, autoCopy, deleteNewline, hideWindow]);
+    }, [base64, currentServiceInstanceKey, language, recognizeFlag, resultConfigReady]);
 
     return (
         <Card
