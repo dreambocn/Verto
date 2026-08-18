@@ -50,7 +50,7 @@
   },
   "productName": "Verto",
   "mainBinaryName": "verto",
-  "version": "3.0.7",
+  "version": "4.0.0",
   "identifier": "com.verto.desktop",
   "plugins": {
     "updater": {

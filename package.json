@@ -1,7 +1,7 @@
 {
     "name": "verto",
     "private": true,
-    "version": "3.0.7",
+    "version": "4.0.0",
     "type": "module",
     "packageManager": "pnpm@10.34.5",
     "engines": {

@@ -8,12 +8,12 @@ Verto fork 自 [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)。�
 
 ---
 
-## [未发布] — 版本号待定
+## [4.0.0] — 待发布
 
 本条目覆盖 `refactor/modernization` 分支相对上游 master 的全部 **63 个提交**（282 个文件，+11521 / −11625）。
 
-这是一次带**破坏性变更**的大版本：应用更名、配置目录变更、Tauri v1 → v2 全量迁移。
-发布前请先确认版本号 —— `package.json` 与 `src-tauri/tauri.conf.json` 目前仍是 `3.0.7`，与上游最后一个版本号相同。
+跨过一整个大版本号（上游最后一版是 3.0.7）是因为这次带**破坏性变更**：应用更名、
+bundle identifier 与配置目录变更、Tauri v1 → v2 全量迁移，老用户的配置不会被自动继承。
 
 ### 亮点
 
@@ -129,11 +129,14 @@ Verto fork 自 [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)。�
 
 ## 发布前待办
 
-1. **确定版本号并同步两处**：`package.json`、`src-tauri/tauri.conf.json`（`src-tauri/Cargo.toml` 固定为 `0.0.0`，版本由 tauri.conf.json 提供，不需要改）。当前仍为 `3.0.7`，与上游最后一个版本号相同；考虑到更名与 Tauri v2 迁移属破坏性变更，建议升到 `4.0.0`。
-2. **`pnpm-lock.yaml` 目前未纳入版本库**，CI 构建无法锁定依赖版本，需确认是否入库。
-3. **macOS 产物未签名**（无 Developer ID 证书），用户首次打开需执行 `xattr -cr /Applications/Verto.app`，README 已说明。
-4. **确认 `CHANGELOG`（上游遗留文件）的去留**，避免与本文件并存造成混淆。
-5. **发布产物需带 updater 签名私钥**（`TAURI_SIGNING_PRIVATE_KEY`），本地构建会在生成更新包时失败，不影响 dmg / app 本身。
+1. **打 tag 时补上本条目的发布日期**，把标题里的「待发布」换成实际日期。
+2. **macOS 产物未签名**（无 Developer ID 证书），用户首次打开需执行 `xattr -cr /Applications/Verto.app`，README 已说明。
+3. **确认 `CHANGELOG`（上游遗留文件）的去留**，避免与本文件并存造成混淆。
+4. **发布产物需带 updater 签名私钥**（`TAURI_SIGNING_PRIVATE_KEY`），本地构建会在生成更新包时失败，不影响 dmg / app 本身。
+
+已完成：版本号已定为 `4.0.0`（`package.json` 与 `src-tauri/tauri.conf.json` 同步；
+`src-tauri/Cargo.toml` 固定为 `0.0.0`，版本由 tauri.conf.json 提供，不需要改）；
+`pnpm-lock.yaml` 已纳入版本库。
 
 ## 平台差异说明
 
