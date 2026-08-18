@@ -4,7 +4,7 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-Verto fork 自 [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)。分叉点（上游 `594d32e`）之前的历史见仓库根目录的 `CHANGELOG` 文件。
+Verto fork 自 [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)。分叉点为上游 `594d32e`，在那之前的变更记录见[上游仓库](https://github.com/pot-app/pot-desktop/blob/master/CHANGELOG)。
 
 ---
 
@@ -33,7 +33,7 @@ bundle identifier 与配置目录变更、Tauri v1 → v2 全量迁移，老用�
 - **自动更新源改为 `dreambocn/Verto`**，签名公钥同步更换。从 pot-app 安装的旧版本**收不到** Verto 的更新推送，需要手动安装一次。
 - **vite 构建目标 safari11 → safari14**（HeroUI 依赖使用 BigInt 字面量）。
 
-### 新增（Added)
+### 新增（Added）
 
 - **从 pot-app 迁移老用户数据**。探测旧配置目录，报告本地配置可用性、历史记录条数、插件数量与 WebDAV 备份可用性；支持本地 / 云端两种来源，同选时先本地铺底再用云端最新备份覆盖。采用拷贝语义，旧 pot-app 目录原样保留。首次启动自动弹窗（仅首启，避免误覆盖已有 Verto 数据），之后可在备份页手动触发。WebDAV 凭据只留在后端，不回传前端。
 - **自动备份**。后台定时检查配置变更并打包上传 WebDAV，默认关闭，检查间隔可配。判据是排除窗口几何后的配置内容指纹，窗口移动 / 缩放不会触发备份。支持配置保留份数（默认 10），超出的自动清理，只清理自动备份、不动手动备份。
@@ -126,17 +126,6 @@ bundle identifier 与配置目录变更、Tauri v1 → v2 全量迁移，老用�
 - 新增 `docs/`：重构路线图、各阶段 PLAN、冒烟清单、上游服务可用性探测记录。
 
 ---
-
-## 发布前待办
-
-1. **打 tag 时补上本条目的发布日期**，把标题里的「待发布」换成实际日期。
-2. **macOS 产物未签名**（无 Developer ID 证书），用户首次打开需执行 `xattr -cr /Applications/Verto.app`，README 已说明。
-3. **确认 `CHANGELOG`（上游遗留文件）的去留**，避免与本文件并存造成混淆。
-4. **发布产物需带 updater 签名私钥**（`TAURI_SIGNING_PRIVATE_KEY`），本地构建会在生成更新包时失败，不影响 dmg / app 本身。
-
-已完成：版本号已定为 `4.0.0`（`package.json` 与 `src-tauri/tauri.conf.json` 同步；
-`src-tauri/Cargo.toml` 固定为 `0.0.0`，版本由 tauri.conf.json 提供，不需要改）；
-`pnpm-lock.yaml` 已纳入版本库。
 
 ## 平台差异说明
 
