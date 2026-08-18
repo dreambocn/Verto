@@ -106,9 +106,12 @@ fn hide_and_schedule_reclaim(window: &WebviewWindow) {
         let mode = keep_alive_mode();
         let timeout = keep_alive_timeout();
 
-        // 判断到期与摘除 key 必须在同一次持锁内完成，避免与 mark_window_active 抢跑
+        // 这一步只判断是否到期，**不摘 key**。摘早了就等于提前放弃了"窗口正在待回收"
+        // 这个事实：从摘 key 到真正 destroy 之间还要跨一次 is_visible 的事件循环往返，
+        // 热键要是落在这段窗口期里，mark_window_active 没有东西可摘，
+        // build_window 会把窗口当活的复用，紧接着就被这次回收销毁掉。
         let remaining = {
-            let mut map = HIDDEN_SINCE.lock().unwrap();
+            let map = HIDDEN_SINCE.lock().unwrap();
             let waited = match map.get(&label) {
                 // 窗口已被重新使用，放弃本次回收
                 None => return,
@@ -119,13 +122,9 @@ fn hide_and_schedule_reclaim(window: &WebviewWindow) {
                 // 窗口被重新使用时上面那个 None 分支会让线程退出，不会长期空转。
                 KeepAliveMode::Forever => Some(RECLAIM_POLL_INTERVAL),
                 // 中途切成立即销毁：不等了，马上回收
-                KeepAliveMode::Immediate => {
-                    map.remove(&label);
-                    None
-                }
+                KeepAliveMode::Immediate => None,
                 KeepAliveMode::Timeout => {
                     if waited >= timeout {
-                        map.remove(&label);
                         None
                     } else {
                         Some((timeout - waited).min(RECLAIM_POLL_INTERVAL))
@@ -138,14 +137,28 @@ fn hide_and_schedule_reclaim(window: &WebviewWindow) {
             continue;
         }
 
-        if let Some(app_handle) = APP.get() {
-            if let Some(window) = app_handle.get_webview_window(&label) {
-                // 兜底：窗口若已重新显示则不动它
-                if !window.is_visible().unwrap_or(true) {
-                    info!("Reclaiming idle window: {}", label);
-                    let _ = window.destroy();
-                }
+        let window = match APP.get().and_then(|app| app.get_webview_window(&label)) {
+            Some(w) => w,
+            None => {
+                HIDDEN_SINCE.lock().unwrap().remove(&label);
+                return;
             }
+        };
+        // is_visible 要跨线程问事件循环，绝不能持锁调用，否则会和主线程互等
+        let visible = window.is_visible().unwrap_or(true);
+
+        // 摘 key 与 destroy 放在同一次持锁内：mark_window_active 抢的是同一把锁，
+        // 于是"窗口刚被重新唤起"与"这次回收"不可能交叉。destroy 只是往事件循环投一条
+        // 消息、不等主线程回话（tauri-runtime-wry 的 destroy 走 send_event），
+        // 持锁调用不会死锁。
+        let mut map = HIDDEN_SINCE.lock().unwrap();
+        if map.remove(&label).is_none() {
+            // 等 is_visible 的那段间隙里窗口被重新投入使用了，放弃回收
+            return;
+        }
+        if !visible {
+            info!("Reclaiming idle window: {}", label);
+            let _ = window.destroy();
         }
         return;
     });
@@ -185,6 +198,17 @@ pub(crate) fn wait_for_selection_settled() {
             return;
         }
         std::thread::sleep(SELECTION_SETTLE_POLL);
+    }
+}
+
+/// 往窗口投一个事件，失败只记日志。
+///
+/// 窗口是复用的，句柄有可能在空闲回收和唤起之间的窄窗口期里失效；这时候 emit 返回
+/// Err，unwrap 会把调用线程（划词取词那条是后台线程，其余几条在主线程）打挂。
+/// 少一次内容刷新可以接受，崩掉整个应用不行。
+fn emit_or_warn<S: serde::Serialize + Clone>(window: &WebviewWindow, event: &str, payload: S) {
+    if let Err(err) = window.emit(event, payload) {
+        warn!("Failed to emit {} to {}: {}", event, window.label(), err);
     }
 }
 
@@ -254,30 +278,34 @@ struct InitialGeometry {
 ///
 /// 求值要 fork 一个 `defaults` 子进程（几十毫秒），别让它落在建窗热路径上 ——
 /// 启动时用 warm_theme_cache() 在后台先算好。
+#[cfg(target_os = "macos")]
 static SYSTEM_PREFERS_DARK: Lazy<bool> = Lazy::new(|| {
-    #[cfg(target_os = "macos")]
-    {
-        // 浅色模式下这个 key 不存在，命令返回非零，正好落到 false
-        std::process::Command::new("defaults")
-            .args(["read", "-g", "AppleInterfaceStyle"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "Dark")
-            .unwrap_or(false)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        false
-    }
+    // 浅色模式下这个 key 不存在，命令返回非零，正好落到 false
+    std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleInterfaceStyle"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "Dark")
+        .unwrap_or(false)
 });
 
 /// 在后台预热系统外观缓存，免得第一次建窗时同步等一个子进程。
+///
+/// 只有 macOS 需要：其余平台的窗口是 transparent 的，底色由前端 CSS 决定，
+/// 见 theme_background_color 的说明。
 pub fn warm_theme_cache() {
+    #[cfg(target_os = "macos")]
     std::thread::spawn(|| {
         let _ = *SYSTEM_PREFERS_DARK;
     });
 }
 
 /// 窗口首帧的底色，取自 tailwind.config.cjs 里两套主题的 background。
+///
+/// 仅 macOS 使用。Windows / Linux 的窗口是 `transparent(true) + decorations(false)`，
+/// 圆角靠前端 `html { border-radius }` 画出来 —— 而 tao 对 **窗口层**的
+/// background_color 是无条件应用的（Linux 走 GTK CSS，Windows 走 WM_ERASEBKGND 的
+/// FillRect），不透明底色会从透明 webview 的圆角处透出来，把圆角卡片变成直角方块。
+#[cfg(target_os = "macos")]
 fn theme_background_color() -> tauri::utils::config::Color {
     let dark = match get("app_theme").and_then(|v| v.as_str().map(str::to_string)) {
         Some(t) if t == "dark" => true,
@@ -441,11 +469,7 @@ fn build_window(
             // 在内容加载前先闪一下。异常兜底见下方 schedule_show_fallback，前端崩溃时
             // 也能让窗口出来。不聚焦的理由见 focus_if_visible。
             .visible(false)
-            .focused(false)
-            // webview 在窗口显示前不会绘制首帧，show() 那一瞬间露出的是窗口自身的
-            // 背景色 —— macOS 上默认是白的，深色主题下就是一道白闪。这里预先铺上
-            // 主题底色，首帧画出来之前用户看到的就是接近成品的底色。
-            .background_color(theme_background_color());
+            .focused(false);
 
             if let Some((w, h)) = size {
                 builder = builder.inner_size(w, h);
@@ -455,7 +479,12 @@ fn build_window(
             {
                 builder = builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
-                    .hidden_title(true);
+                    .hidden_title(true)
+                    // webview 在窗口显示前不会绘制首帧，show() 那一瞬间露出的是窗口
+                    // 自身的背景色 —— macOS 上默认是白的，深色主题下就是一道白闪。
+                    // 这里预先铺上主题底色，首帧画出来之前看到的就接近成品。
+                    // 只对 macOS 这么做，原因见 theme_background_color。
+                    .background_color(theme_background_color());
             }
             #[cfg(not(target_os = "macos"))]
             {
@@ -655,7 +684,7 @@ pub fn selection_translate() {
             let wrapper: tauri::State<StringWrapper> = app_handle.state();
             wrapper.0.lock().unwrap().replace_range(.., &text);
         }
-        window.emit("new_text", text).unwrap();
+        emit_or_warn(&window, "new_text", text);
         // 取词已结束，现在可以安全地聚焦了
         focus_if_visible(&window, state);
     });
@@ -677,10 +706,10 @@ pub fn input_translate() {
         None => "mouse".to_string(),
     };
     if position_type == "mouse" {
-        window.center().unwrap();
+        let _ = window.center();
     }
 
-    window.emit("new_text", "[INPUT_TRANSLATE]").unwrap();
+    emit_or_warn(&window, "new_text", "[INPUT_TRANSLATE]");
 }
 
 pub fn text_translate(text: String) {
@@ -690,7 +719,7 @@ pub fn text_translate(text: String) {
     state.0.lock().unwrap().replace_range(.., &text);
     let (window, window_state) = translate_window();
     focus_if_visible(&window, window_state);
-    window.emit("new_text", text).unwrap();
+    emit_or_warn(&window, "new_text", text);
 }
 
 pub fn image_translate() {
@@ -703,7 +732,7 @@ pub fn image_translate() {
         .replace_range(.., "[IMAGE_TRANSLATE]");
     let (window, window_state) = translate_window();
     focus_if_visible(&window, window_state);
-    window.emit("new_text", "[IMAGE_TRANSLATE]").unwrap();
+    emit_or_warn(&window, "new_text", "[IMAGE_TRANSLATE]");
 }
 
 pub fn recognize_window() {
@@ -730,7 +759,7 @@ pub fn recognize_window() {
         let _ = window.center();
     }
     focus_if_visible(&window, state);
-    window.emit("new_image", "").unwrap();
+    emit_or_warn(&window, "new_image", "");
 }
 
 #[cfg(not(target_os = "macos"))]

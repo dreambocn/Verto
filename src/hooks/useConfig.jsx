@@ -12,11 +12,18 @@ export const useConfig = (key, defaultValue, options = {}) => {
     const [property, setPropertyState, getProperty] = useGetState(cached);
     const { sync = true } = options;
 
-    // 状态和快照必须成对更新，否则之后才挂载的组件会从快照读到旧值。
     // 所有赋值路径都走这里，免得哪条路漏配对。
-    const apply = useCallback((v) => {
+    //
+    // 只有**会落盘**的值才写进全局快照：`sync: false` 是各服务的 Config 弹窗在用的模式，
+    // 语义是"提交前不持久化"。把它也写进快照的话，用户改了 API key 又点取消，
+    // 那份废弃对象仍留在快照里 —— 重开弹窗会把它当成已保存值显示出来，
+    // 而 ServiceItem 切启用开关时又会把整个对象以 sync:true 写回去，
+    // 等于把取消掉的编辑持久化了。
+    const apply = useCallback((v, persist) => {
         setPropertyState(v);
-        updateConfigSnapshot(key, v);
+        if (persist) {
+            updateConfigSnapshot(key, v);
+        }
     }, []);
 
     // 同步到Store (State -> Store)
@@ -30,27 +37,28 @@ export const useConfig = (key, defaultValue, options = {}) => {
         []
     );
 
-    // 同步到State (Store -> State)
+    // 同步到State (Store -> State)。这里的值都来自 store 或跨窗口事件，即已落盘，
+    // 或者是马上要落盘的默认值，所以一律进快照。
     const syncToState = useCallback((v) => {
         if (v !== null) {
-            apply(v);
+            apply(v, true);
         } else {
             store.get(key).then((v) => {
                 // v2 plugin-store 对缺失的 key 返回 undefined（v1 为 null），两者都视为"未设置"
                 if (v === null || v === undefined) {
-                    apply(defaultValue);
+                    apply(defaultValue, true);
                     store.set(key, defaultValue);
                     store.save();
                 } else {
-                    apply(v);
+                    apply(v, true);
                 }
             });
         }
     }, []);
 
     const setProperty = useCallback((v, forceSync = false) => {
-        apply(v);
         const isSync = forceSync || sync;
+        apply(v, isSync);
         isSync && syncToStore(v);
     }, []);
 

@@ -226,7 +226,8 @@
                 },
                 "auto_backup": {
                     "title": "自动备份",
-                    "interval": "检查间隔（分钟）"
+                    "interval": "检查间隔（分钟）",
+                    "keep": "保留份数"
                 }
             },
             "about": {

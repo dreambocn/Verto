@@ -26,7 +26,9 @@ if (import.meta.env.PROD) {
 // 2. 待翻译文本。窗口显示挂在它的回调上（见 SourceArea），是启动链最末端那次 IPC。
 // 3. 运行环境。只有 getVersion() 一次 IPC，与 store 无关，不该排在 initStore 之后。
 const windowLabel = getCurrentWebviewWindow().label;
-WINDOW_LOADERS[windowLabel]?.();
+// 预取只是提速，失败不该变成一条无人处理的 rejection —— App.jsx 的 lazy() 命中同一个
+// module promise，真正的报错由那边的 Suspense 边界处理。
+WINDOW_LOADERS[windowLabel]?.()?.catch((e) => console.error('prefetch window chunk failed:', e));
 // 只有翻译窗口用得上，而划词并行建窗时这个调用会一直等到取词落定（见 cmd::get_text），
 // 别让其它窗口白占一个阻塞线程池的槽位。
 if (windowLabel === 'translate') {
@@ -40,6 +42,12 @@ const envReady = initEnv();
 initStore()
     .then(() => loadConfigSnapshot())
     .then(() => Promise.all([initI18n(readConfigSync('app_language')), envReady]))
+    // 启动链任何一环失败都不能停在这里。render 直接挂在 then 上的话，一次语言包 chunk
+    // 加载失败或 IPC 异常就是一个永远空白的窗口 —— 连右键 Inspect Element 都没得点，
+    // 用户只看到"打开没反应"。记下原因，然后带着默认值照常渲染。
+    .catch((e) => {
+        console.error('startup init failed, rendering with defaults:', e);
+    })
     .then(() => {
         // 首帧就按用户设置来。next-themes 和 App 的 effect 之后会设成同一个值，不会二次跳变。
         applyThemeClass(readConfigSync('app_theme') ?? 'system');
@@ -59,4 +67,8 @@ initStore()
             </HeroUIProvider>
         );
         void startConfigWatch();
+    })
+    .catch((e) => {
+        // 连渲染本身都炸了，至少把原因留在控制台，别只剩一个白窗口
+        console.error('render failed:', e);
     });

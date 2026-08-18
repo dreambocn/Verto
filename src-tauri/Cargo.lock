@@ -8369,6 +8369,7 @@ dependencies = [
  "tauri-plugin-updater",
  "thiserror 1.0.65",
  "tiny_http",
+ "tokio",
  "walkdir",
  "windows 0.58.0",
  "xcap",

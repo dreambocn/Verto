@@ -35,6 +35,26 @@ export function readConfigSync(key) {
     return configSnapshot.get(key);
 }
 
+// 批量读服务实例配置（各服务的 API key、模型等，一个实例一个 key）。
+//
+// 只读快照不行：在设置窗口里新增或改过的实例配置，要等 config.json 的 watch 回调才会
+// 进到本窗口的快照，而 watch 默认有 2 秒防抖 —— 期间新加的服务拿到的是 {}，
+// 每次翻译都会因为没有 API key 而失败；更糟的是刷新时机与依赖变化错开之后，
+// 那份 {} 会一直用到窗口销毁。
+//
+// plugin-store 的实例在 Rust 侧跨窗口共享，store.get 读到的一定是最新值。并发拉一遍，
+// N 个 key 只花一次往返的时间（原来串行 await 才是 N 次）。
+export async function readServiceInstanceConfigs(keys) {
+    const entries = await Promise.all(keys.map(async (key) => [key, await store.get(key)]));
+    // 读到的都是已落盘的值，顺手校正快照，本窗口其他读者也一起受益
+    entries.forEach(([key, value]) => {
+        if (value !== null && value !== undefined) {
+            updateConfigSnapshot(key, value);
+        }
+    });
+    return Object.fromEntries(entries.map(([key, value]) => [key, value ?? {}]));
+}
+
 // 配置变更后刷新快照，保证之后才挂载的组件拿到的初值不是旧的。
 export function updateConfigSnapshot(key, value) {
     configSnapshot.set(key, value);

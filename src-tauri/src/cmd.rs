@@ -1,3 +1,4 @@
+use crate::blocking::in_place;
 use crate::config::get;
 use crate::config::StoreWrapper;
 use crate::error::Error;
@@ -14,10 +15,15 @@ use tauri::Manager;
 // 不带 async 的同步命令由宏展开成 body_blocking，在 IPC handler 线程里内联执行；
 // macOS 上 WKWebView 的 script message handler 就在主线程，所以这类命令是**在 UI
 // 线程上跑的**（实测 font_list 得到 on_main=true）。
-// 给同步函数加上 `(async)` 属性会走 sync_threadpool，丢到阻塞线程池，不占 UI 线程。
+// 给同步函数加上 `(async)` 属性能把它挪下 UI 线程，但**挪到的是 tokio worker，不是
+// 阻塞线程池** —— 宏只是把函数体包进 `respond_async_serialized(async move { .. })`，
+// tracing 里那个 `sync_threadpool` 只是标签。worker 数量等于 CPU 核数，所以真正会
+// 阻塞几百毫秒以上的函数体还要再用 `blocking::in_place` 把 worker 让出去，
+// 否则双核机器上两个慢命令就能把整条 IPC 通道堵住（详见 src/blocking.rs）。
 //
 // 所以：解码编码图片、起子进程、解压、枚举系统字体这类有实际耗时的命令一律带
-// `(async)`；只读一个 Mutex / 设个环境变量这种纳秒级的保持同步，省一次线程调度。
+// `(async)` + `blocking::in_place`；只读一个 Mutex / 设个环境变量这种纳秒级的保持
+// 同步，省一次线程调度。
 
 /// 取待翻译文本。前端启动时会主动调一次做兜底 —— 而窗口冷启动时 `emit("new_text")`
 /// 必然早于前端挂上 listener（前端要 2~3 秒），所以这次调用其实是翻译窗口真正的数据
@@ -29,8 +35,10 @@ use tauri::Manager;
 /// 带 `(async)`：等待会阻塞，不能占 UI 线程（见文件顶部关于 command 属性的说明）。
 #[tauri::command(async)]
 pub fn get_text(state: tauri::State<StringWrapper>) -> String {
-    wait_for_selection_settled();
-    state.0.lock().unwrap().to_string()
+    in_place(|| {
+        wait_for_selection_settled();
+        state.0.lock().unwrap().to_string()
+    })
 }
 
 #[tauri::command]
@@ -41,6 +49,10 @@ pub fn reload_store() {
 
 #[tauri::command(async)]
 pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri::AppHandle) {
+    in_place(|| cut_image_inner(left, top, width, height, app_handle))
+}
+
+fn cut_image_inner(left: u32, top: u32, width: u32, height: u32, app_handle: tauri::AppHandle) {
     use dirs::cache_dir;
     use image::GenericImage;
     info!("Cut image: {}x{}+{}+{}", width, height, left, top);
@@ -70,6 +82,10 @@ pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri
 
 #[tauri::command(async)]
 pub fn get_base64(app_handle: tauri::AppHandle) -> String {
+    in_place(|| get_base64_inner(app_handle))
+}
+
+fn get_base64_inner(app_handle: tauri::AppHandle) -> String {
     use base64::{engine::general_purpose, Engine as _};
     use dirs::cache_dir;
     use std::fs::File;
@@ -95,6 +111,10 @@ pub fn get_base64(app_handle: tauri::AppHandle) -> String {
 
 #[tauri::command(async)]
 pub fn copy_img(app_handle: tauri::AppHandle, width: usize, height: usize) -> Result<(), Error> {
+    in_place(|| copy_img_inner(app_handle, width, height))
+}
+
+fn copy_img_inner(app_handle: tauri::AppHandle, width: usize, height: usize) -> Result<(), Error> {
     use arboard::{Clipboard, ImageData};
     use dirs::cache_dir;
     use image::ImageReader;
@@ -148,6 +168,10 @@ pub fn unset_proxy() -> Result<bool, ()> {
 
 #[tauri::command(async)]
 pub fn install_plugin(path_list: Vec<String>) -> Result<i32, Error> {
+    in_place(|| install_plugin_inner(path_list))
+}
+
+fn install_plugin_inner(path_list: Vec<String>) -> Result<i32, Error> {
     let mut success_count = 0;
 
     for path in path_list {
@@ -201,6 +225,15 @@ pub fn run_binary(
     cmd_name: String,
     args: Vec<String>,
 ) -> Result<Value, Error> {
+    in_place(|| run_binary_inner(plugin_type, plugin_name, cmd_name, args))
+}
+
+fn run_binary_inner(
+    plugin_type: String,
+    plugin_name: String,
+    cmd_name: String,
+    args: Vec<String>,
+) -> Result<Value, Error> {
     #[cfg(target_os = "windows")]
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -228,10 +261,12 @@ pub fn run_binary(
 
 #[tauri::command(async)]
 pub fn font_list() -> Result<Vec<String>, Error> {
-    use font_kit::source::SystemSource;
-    let source = SystemSource::new();
+    in_place(|| {
+        use font_kit::source::SystemSource;
+        let source = SystemSource::new();
 
-    Ok(source.all_families()?)
+        Ok(source.all_families()?)
+    })
 }
 
 /// 打开应用的日志 / 配置目录。

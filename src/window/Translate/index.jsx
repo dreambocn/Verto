@@ -14,7 +14,7 @@ import { EMPTY_PLUGIN_LIST, loadPluginList } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
-import { readConfigSync, setConfig } from '../../utils/store';
+import { readConfigSync, readServiceInstanceConfigs, setConfig } from '../../utils/store';
 import { info } from '@tauri-apps/plugin-log';
 const appWindow = getCurrentWebviewWindow()
 
@@ -160,18 +160,13 @@ export default function Translate() {
         }
     }, [rememberWindowSize]);
 
-    // 各服务实例的配置就存在 config.json 里，启动时的快照已经读齐了。
-    // 原来这里对每个实例串行发一次 store.get，几个实例就是几次 IPC，而首帧还等着它。
-    const serviceInstanceConfigMap = useMemo(
-        () =>
-            Object.fromEntries(
-                [
-                    ...(translateServiceInstanceList ?? []),
-                    ...(recognizeServiceInstanceList ?? []),
-                    ...(ttsServiceInstanceList ?? []),
-                    ...(collectionServiceInstanceList ?? []),
-                ].map((key) => [key, readConfigSync(key) ?? {}])
-            ),
+    const serviceInstanceKeys = useMemo(
+        () => [
+            ...(translateServiceInstanceList ?? []),
+            ...(recognizeServiceInstanceList ?? []),
+            ...(ttsServiceInstanceList ?? []),
+            ...(collectionServiceInstanceList ?? []),
+        ],
         [
             translateServiceInstanceList,
             recognizeServiceInstanceList,
@@ -180,9 +175,31 @@ export default function Translate() {
         ]
     );
 
+    // 各服务实例的配置就存在 config.json 里。先用启动快照同步铺一层（首帧就有值，
+    // 不必为每个实例各等一次 IPC），再并发拉一遍 store 补上跨窗口的新增和改动 ——
+    // 只认快照的话新加的服务会一直拿着 {}，理由见 readServiceInstanceConfigs。
+    const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState({});
+    useEffect(() => {
+        setServiceInstanceConfigMap(
+            Object.fromEntries(serviceInstanceKeys.map((key) => [key, readConfigSync(key) ?? {}]))
+        );
+        let cancelled = false;
+        readServiceInstanceConfigs(serviceInstanceKeys)
+            .then((map) => {
+                if (!cancelled) {
+                    setServiceInstanceConfigMap(map);
+                }
+            })
+            .catch((e) => console.error('load service instance config failed:', e));
+        return () => {
+            cancelled = true;
+        };
+    }, [serviceInstanceKeys]);
+
     // 插件信息只有插件类服务实例在渲染时要用（图标、显示名）。一个插件服务都没配的用户
     // 既不该为这次目录扫描白等一帧空白窗口，也不必真去扫。
-    const needsPluginList = Object.keys(serviceInstanceConfigMap).some(whetherPluginService);
+    // 判据用实例 key 而不是上面那份异步补齐的 map：map 在首帧还是空的。
+    const needsPluginList = serviceInstanceKeys.some(whetherPluginService);
     const plugins = pluginList ?? EMPTY_PLUGIN_LIST;
 
     const refreshPluginList = async () => {

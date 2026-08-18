@@ -48,6 +48,9 @@ walkdir = "2.5"
 # 仅用于给自动备份的文件名生成本地时间戳；本就在依赖树里，显式声明不增加编译单元
 chrono = "0.4"
 thiserror = "1.0"
+# 只用 tokio::task::block_in_place（见 src/blocking.rs）；tauri 已经把它拉进依赖树，
+# 显式声明不增加编译单元
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
 font-kit = "0.14.2"
 image = "0.25.4"
 tauri-plugin-process = "2"

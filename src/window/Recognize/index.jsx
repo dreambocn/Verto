@@ -8,7 +8,7 @@ import { atom, useAtom } from 'jotai';
 import WindowControl from '../../components/WindowControl';
 import { EMPTY_PLUGIN_INFO, loadServiceTypePlugins } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
-import { readConfigSync } from '../../utils/store';
+import { readConfigSync, readServiceInstanceConfigs } from '../../utils/store';
 import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
 import ControlArea from './ControlArea';
@@ -58,12 +58,28 @@ export default function Recognize() {
     const [pined, setPined] = useState(false);
     const [serviceInstanceList] = useConfig('recognize_service_list', ['system', 'tesseract']);
 
-    // 与翻译窗口同理：实例配置直接从启动快照同步取，插件目录只在真的配了插件服务时才扫、才等。
-    const serviceInstanceConfigMap = useMemo(
-        () => Object.fromEntries((serviceInstanceList ?? []).map((key) => [key, readConfigSync(key) ?? {}])),
-        [serviceInstanceList]
-    );
-    const needsPluginList = (serviceInstanceList ?? []).some(whetherPluginService);
+    // 与翻译窗口同理：先用启动快照铺一层，再并发拉一遍 store 补上跨窗口的新增和改动
+    // （只认快照会让新加的服务一直拿着 {}，见 readServiceInstanceConfigs）；
+    // 插件目录只在真的配了插件服务时才扫、才等。
+    const serviceInstanceKeys = useMemo(() => serviceInstanceList ?? [], [serviceInstanceList]);
+    const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState({});
+    useEffect(() => {
+        setServiceInstanceConfigMap(
+            Object.fromEntries(serviceInstanceKeys.map((key) => [key, readConfigSync(key) ?? {}]))
+        );
+        let cancelled = false;
+        readServiceInstanceConfigs(serviceInstanceKeys)
+            .then((map) => {
+                if (!cancelled) {
+                    setServiceInstanceConfigMap(map);
+                }
+            })
+            .catch((e) => console.error('load service instance config failed:', e));
+        return () => {
+            cancelled = true;
+        };
+    }, [serviceInstanceKeys]);
+    const needsPluginList = serviceInstanceKeys.some(whetherPluginService);
 
     useEffect(() => {
         if (needsPluginList) {

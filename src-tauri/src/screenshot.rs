@@ -1,9 +1,13 @@
 use log::info;
 
-// 整屏抓图 + PNG 编码是几百毫秒量级的活，必须带 (async) 丢到阻塞线程池，
-// 否则会在 UI 线程上跑（原因见 cmd.rs 顶部说明）。
+// 整屏抓图 + PNG 编码是几百毫秒量级的活，必须带 (async) 才能下 UI 线程，
+// 再用 in_place 把 tokio worker 让出去（原因见 cmd.rs 顶部与 blocking.rs 的说明）。
 #[tauri::command(async)]
 pub fn screenshot(x: i32, y: i32) {
+    crate::blocking::in_place(|| screenshot_inner(x, y))
+}
+
+fn screenshot_inner(x: i32, y: i32) {
     use crate::APP;
     use dirs::cache_dir;
     use std::fs;

@@ -212,6 +212,15 @@ export default function SourceArea(props) {
         }
     };
 
+    // 翻译窗口是被复用的，不会在每次划词翻译时重新挂载，而这个 effect 只在
+    // hideWindow 变化时才重新订阅。若直接闭包 handleNewText，后续 incrementalTranslate
+    // 等配置的变更就不会被正在运行的监听器看到，划词翻译会一直用挂载时那一刻的旧配置。
+    // 用 ref 存住最新的 handleNewText，监听器每次都读 ref，不需要为此重新订阅事件。
+    const handleNewTextRef = useRef(handleNewText);
+    useEffect(() => {
+        handleNewTextRef.current = handleNewText;
+    });
+
     useEffect(() => {
         if (hideWindow !== null) {
             if (unlisten) {
@@ -221,7 +230,7 @@ export default function SourceArea(props) {
             }
             unlisten = listen('new_text', (event) => {
                 appWindow.setFocus();
-                handleNewText(event.payload);
+                handleNewTextRef.current(event.payload);
             });
         }
     }, [hideWindow]);
@@ -236,17 +245,34 @@ export default function SourceArea(props) {
         }
     }, [ttsServiceList]);
 
+    // 这个 effect 只用来处理冷启动时可能已经在途的初始文本（见 takeInitialText 注释），
+    // 只需要在这 5 个配置从 null 首次加载完成时跑一次。但依赖数组里的配置项之后任何一次
+    // 变化（例如用户在设置页切换增量翻译开关，跨窗口同步过来）都会让它重新触发，
+    // 于是又调一次 handleNewText 把翻译面板弹出来、并把上一次的文本再叠一遍。加一个
+    // ref 门槛保证只执行一次。
+    const initialTextTakenRef = useRef(false);
     useEffect(() => {
         if (
+            !initialTextTakenRef.current &&
             deleteNewline !== null &&
             incrementalTranslate !== null &&
             recognizeLanguage !== null &&
             recognizeServiceList !== null &&
             hideWindow !== null
         ) {
-            takeInitialText().then((v) => {
-                handleNewText(v);
-            });
+            initialTextTakenRef.current = true;
+            takeInitialText().then(
+                (v) => {
+                    handleNewText(v);
+                },
+                (e) => {
+                    // 窗口的显示挂在 handleNewText 上，取词失败也得走一遍，
+                    // 否则用户按了热键什么都不会出现（Rust 侧还有 3 秒兜底 show，
+                    // 但那是异常提示路径，不该当正常流程用）。
+                    console.error('take initial text failed:', e);
+                    handleNewText('');
+                }
+            );
         }
     }, [deleteNewline, incrementalTranslate, recognizeLanguage, recognizeServiceList, hideWindow]);
 

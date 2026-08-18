@@ -127,11 +127,18 @@ export default function TargetArea(props) {
     const addToHistory = async (text, source, target, serviceInstanceKey, result) => {
         // getHistoryDb 已经保证表存在，不必再写"插入失败就建表重试"那一套；
         // 连接是共享缓存的，这里也不要 close。
-        const db = await getHistoryDb();
-        await db.execute(
-            'INSERT into history (text, source, target, service, result, timestamp) VALUES ($1, $2, $3, $4, $5, $6)',
-            [text, source, target, serviceInstanceKey, result, Date.now()]
-        );
+        //
+        // 记历史是旁路动作，失败只记日志：调用方都是 fire-and-forget，
+        // 抛出去只会变成一条 unhandled rejection，而翻译结果本身已经出来了。
+        try {
+            const db = await getHistoryDb();
+            await db.execute(
+                'INSERT into history (text, source, target, service, result, timestamp) VALUES ($1, $2, $3, $4, $5, $6)',
+                [text, source, target, serviceInstanceKey, result, Date.now()]
+            );
+        } catch (e) {
+            console.error('add to history failed:', e);
+        }
     };
 
     function invokeOnce(fn) {
@@ -162,8 +169,13 @@ export default function TargetArea(props) {
                 }
                 setIsLoading(true);
                 setHide(true);
-                const instanceConfig = serviceInstanceConfigMap[currentTranslateServiceInstanceKey];
-                instanceConfig['enable'] = 'true';
+                // 传副本：serviceInstanceConfigMap 里的对象就是全局配置快照里的那一个，
+                // 原地写会把 'enable' 塞进快照（还是字符串，不是布尔），
+                // 同窗口里 useConfig(instanceKey) 取初值时就读到这份污染过的对象。
+                const instanceConfig = {
+                    ...serviceInstanceConfigMap[currentTranslateServiceInstanceKey],
+                    enable: 'true',
+                };
                 const setHideOnce = invokeOnce(setHide);
                 let [func, utils] = await invoke_plugin('translate', translateServiceName);
                 func(sourceText.trim(), pluginInfo.language[sourceLanguage], pluginInfo.language[newTargetLanguage], {
@@ -677,9 +689,13 @@ export default function TargetArea(props) {
                                             ) {
                                                 setIsLoading(true);
                                                 setHide(true);
-                                                const instanceConfig =
-                                                    serviceInstanceConfigMap[currentTranslateServiceInstanceKey];
-                                                instanceConfig['enable'] = 'true';
+                                                // 传副本，理由同上
+                                                const instanceConfig = {
+                                                    ...serviceInstanceConfigMap[
+                                                        currentTranslateServiceInstanceKey
+                                                    ],
+                                                    enable: 'true',
+                                                };
                                                 const setHideOnce = invokeOnce(setHide);
                                                 let [func, utils] = await invoke_plugin(
                                                     'translate',

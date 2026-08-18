@@ -17,7 +17,7 @@ import React, { useEffect, useState } from 'react';
 
 import { useConfig, useToastStyle } from '../../../../hooks';
 import { osType } from '../../../../utils/env';
-import { clampInput } from '../../../../utils';
+import { clampInput, normalizeInput } from '../../../../utils';
 import MigrationModal from './MigrationModal';
 import * as webdav from './utils/webdav';
 import WebDavModal from './WebDavModal';
@@ -32,6 +32,7 @@ export default function Backup() {
     // 自动备份：后台定时检查 config.json 的修改时间，变了就上传（仅 WebDav）
     const [autoBackupEnable, setAutoBackupEnable] = useConfig('auto_backup_enable', false);
     const [autoBackupInterval, setAutoBackupInterval] = useConfig('auto_backup_interval', 30);
+    const [autoBackupKeep, setAutoBackupKeep] = useConfig('auto_backup_keep', 10);
     const [davUserName, setDavUserName] = useConfig('webdav_username', '');
     const [davPassword, setDavPassword] = useConfig('webdav_password', '');
     const [davUrl, setDavUrl] = useConfig('webdav_url', '');
@@ -353,6 +354,24 @@ export default function Backup() {
                                 value={autoBackupInterval}
                                 labelPlacement='outside-left'
                                 onValueChange={(v) => setAutoBackupInterval(clampInput(v, 1440))}
+                                // 下限在失焦时才施加，与 Rust 侧 AUTO_BACKUP_INTERVAL_RANGE 对齐
+                                onBlur={() => setAutoBackupInterval(normalizeInput(autoBackupInterval, 1, 1440))}
+                                className='max-w-[100px]'
+                            />
+                        )}
+                    </div>
+                    {/* 每份自动备份都是全量包，不设保留份数的话网盘会被一直堆下去 */}
+                    <div className={`config-item ${!autoBackupEnable ? 'hidden' : ''}`}>
+                        <h3 className='my-auto'>{t('config.backup.auto_backup.keep')}</h3>
+                        {autoBackupKeep !== null && (
+                            <Input
+                                type='number'
+                                variant='bordered'
+                                value={autoBackupKeep}
+                                labelPlacement='outside-left'
+                                onValueChange={(v) => setAutoBackupKeep(clampInput(v, 200))}
+                                // 下限在失焦时才施加，与 Rust 侧 AUTO_BACKUP_KEEP_RANGE 对齐
+                                onBlur={() => setAutoBackupKeep(normalizeInput(autoBackupKeep, 1, 200))}
                                 className='max-w-[100px]'
                             />
                         )}

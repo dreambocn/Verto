@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backup;
+mod blocking;
 mod clipboard;
 mod cmd;
 mod config;

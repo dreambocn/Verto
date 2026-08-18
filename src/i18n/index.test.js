@@ -20,6 +20,17 @@ describe('i18n 懒加载', () => {
         expect(i18n.hasResourceBundle('zh_cn', 'translation')).toBe(true);
     });
 
+    // getFallbackCodes 命中 fallbacks[code] 后就直接返回那一条，不会再接上 default，
+    // 所以每条自定义 fallback 链末尾都必须显式带 'en'，否则两种语言都缺的键会以
+    // 原始 key 的形式显示给用户。
+    it('自定义 fallback 链最终仍回落到英文', async () => {
+        for (const lng of ['pt_pt', 'pt_br', 'nb_no', 'nn_no', 'zh_tw']) {
+            await initI18n(lng);
+            const text = i18n.t('config.backup.auto_backup.title');
+            expect(text, `${lng} 显示了原始 key`).not.toBe('config.backup.auto_backup.title');
+        }
+    });
+
     // 直接遍历 LOCALE_LOADERS，别手抄一份语言码 —— 手抄的那份漏了 tr / nb_no / nn_no，
     // 而"新加的语言静默回落英文"正是这条用例要挡的情况。
     it('每个可选语言都能加载出非空文案', async () => {

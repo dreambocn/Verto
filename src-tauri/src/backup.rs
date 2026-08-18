@@ -89,7 +89,8 @@ async fn webdav_put(
     name: &str,
     zip_path: &std::path::Path,
 ) -> Result<(), Error> {
-    create_backup_zip(zip_path)?;
+    // 打包是读全量文件 + 写 zip，几百毫秒量级，别占着 tokio worker（见 src/blocking.rs）
+    crate::blocking::in_place(|| create_backup_zip(zip_path))?;
     let result = client
         .put(&format!("/{}", name), std::fs::read(zip_path)?)
         .await
@@ -209,14 +210,17 @@ pub async fn webdav(
 pub async fn local(operate: &str, path: String) -> Result<String, Error> {
     match operate {
         "put" => {
-            create_backup_zip(std::path::Path::new(&path))?;
+            crate::blocking::in_place(|| create_backup_zip(std::path::Path::new(&path)))?;
             Ok("".to_string())
         }
         "get" => {
             let config_dir_path = app_config_dir()?;
-            let mut zip_file = std::fs::File::open(&path)?;
-            let mut zip = ZipArchive::new(&mut zip_file)?;
-            zip.extract(config_dir_path)?;
+            crate::blocking::in_place(|| -> Result<(), Error> {
+                let mut zip_file = std::fs::File::open(&path)?;
+                let mut zip = ZipArchive::new(&mut zip_file)?;
+                zip.extract(config_dir_path)?;
+                Ok(())
+            })?;
             Ok("".to_string())
         }
         _ => {
@@ -236,13 +240,42 @@ pub async fn local(operate: &str, path: String) -> Result<String, Error> {
 // 在前端 JS 里，Rust 侧要重写一遍且 token 会过期；local 要弹文件对话框选路径，本身
 // 就没法无人值守。这两种类型下自动备份直接跳过。
 
-/// 记录上次成功备份时 config.json 的修改时间。
+/// 记录上次成功备份时的配置指纹。
 ///
-/// 单独存文件而不是写进 config.json：写配置会改 config.json 自己的 mtime，而 mtime
-/// 正是触发备份的判据，会陷入「备份完→mtime 变了→又该备份」的死循环。
+/// 单独存文件而不是写进 config.json：写配置会改 config.json 自己的内容，而它正是
+/// 计算指纹的输入，会陷入「备份完→内容变了→又该备份」的死循环。
 /// 这个文件也不会被打进备份 zip（zip 只收 config.json / history.db / plugins），
 /// 所以恢复备份不会把它带回来。
 const AUTO_BACKUP_STATE_FILE: &str = "auto_backup_state";
+
+/// 算配置指纹时要忽略的键。
+///
+/// 判据原来是 config.json 的 mtime，但窗口移动 / 缩放会把几何回写进配置
+/// （见 src/window/Translate/index.jsx 里 tauri://move、tauri://resize 的处理），
+/// 正常用一会儿 mtime 就变了 —— 于是几乎每个检查周期都会把一份**全量**包传上去。
+/// 改成对内容做指纹，并把这些纯 UI 状态排除掉：只有用户真的改了设置才备份。
+const AUTO_BACKUP_VOLATILE_KEYS: [&str; 6] = [
+    "translate_window_position_x",
+    "translate_window_position_y",
+    "translate_window_width",
+    "translate_window_height",
+    "recognize_window_width",
+    "recognize_window_height",
+];
+
+/// WebDav 上保留的自动备份份数，超出的从最旧的开始删。
+///
+/// 每份都是不压缩的全量包（config.json + history.db + plugins），不设上限的话
+/// 用户的网盘会被一直堆下去，而且没有任何清理入口。
+const AUTO_BACKUP_KEEP_DEFAULT: i64 = 10;
+
+/// 保留份数的可选范围。下限 1 是「只留最新一份」，上限 200 防止误填一个大数
+/// 等于没有上限。
+const AUTO_BACKUP_KEEP_RANGE: std::ops::RangeInclusive<i64> = 1..=200;
+
+/// 自动备份文件名里的固定标记，用来把自动传的和手动传的区分开 ——
+/// 清理只动自动备份，绝不碰用户手动传的那些。
+const AUTO_BACKUP_MARKER: &str = "-auto-";
 
 /// 自动备份用的临时 zip，和手动备份的 archive.zip 分开，两边同时跑不会互相覆盖。
 const AUTO_BACKUP_ZIP: &str = "auto_archive.zip";
@@ -275,28 +308,105 @@ fn auto_backup_interval() -> u64 {
     minutes as u64 * 60
 }
 
-/// config.json 当前的修改时间（unix 秒）。取不到返回 None，这一轮就跳过。
-fn config_mtime() -> Option<u64> {
+/// config.json 去掉窗口几何之后的内容指纹。取不到或解析失败返回 None，这一轮跳过。
+///
+/// 用手写的 FNV-1a 而不是 `DefaultHasher`：后者是 SipHash，跨 Rust 版本不保证同一
+/// 输入给出同一结果，换个工具链编译出来的版本会把所有旧指纹判成「变了」，
+/// 白传一份全量包。
+fn config_fingerprint() -> Option<u64> {
     let path = app_config_dir().ok()?.join("config.json");
-    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
-    modified
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .map(|d| d.as_secs())
+    let raw = std::fs::read_to_string(path).ok()?;
+    fingerprint_config_json(&raw)
 }
 
-fn read_last_backed_up_mtime() -> u64 {
+/// 指纹计算本体。与文件读取分开，好让单测直接喂 JSON 文本。
+fn fingerprint_config_json(raw: &str) -> Option<u64> {
+    let mut json: serde_json::Value = serde_json::from_str(raw).ok()?;
+    if let Some(obj) = json.as_object_mut() {
+        for key in AUTO_BACKUP_VOLATILE_KEYS {
+            obj.remove(key);
+        }
+    }
+    // serde_json 的 Map 默认是 BTreeMap，序列化按键有序，同一份配置的指纹是稳定的
+    let canonical = serde_json::to_string(&json).ok()?;
+
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in canonical.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    Some(hash)
+}
+
+/// 上次成功备份时的配置指纹。读不到（首次运行、或旧版本留下的 mtime）时返回 None，
+/// 于是会先备份一次把基线建起来。
+fn read_last_backed_up_fingerprint() -> Option<u64> {
     app_config_dir()
         .ok()
         .and_then(|dir| std::fs::read_to_string(dir.join(AUTO_BACKUP_STATE_FILE)).ok())
         .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0)
 }
 
-fn write_last_backed_up_mtime(mtime: u64) {
+fn write_last_backed_up_fingerprint(fingerprint: u64) {
     if let Ok(dir) = app_config_dir() {
-        let _ = std::fs::write(dir.join(AUTO_BACKUP_STATE_FILE), mtime.to_string());
+        let _ = std::fs::write(
+            dir.join(AUTO_BACKUP_STATE_FILE),
+            fingerprint.to_string(),
+        );
     }
+}
+
+/// 保留份数。每次用到都重读，改完设置不必重启。
+fn auto_backup_keep() -> usize {
+    crate::config::get("auto_backup_keep")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(AUTO_BACKUP_KEEP_DEFAULT)
+        .clamp(
+            *AUTO_BACKUP_KEEP_RANGE.start(),
+            *AUTO_BACKUP_KEEP_RANGE.end(),
+        ) as usize
+}
+
+/// 删掉超出保留份数的历史自动备份，返回删掉的份数。
+///
+/// 只认文件名带 AUTO_BACKUP_MARKER 的 zip，手动备份一律不动。按服务端的
+/// last_modified 排序而不是按文件名里的时间戳：同一个 WebDav 文件夹可能被多台机器
+/// 共用（文件名前缀是各自的 OS），按名字排会先把某一台的全删掉。
+async fn prune_auto_backups(client: &reqwest_dav::Client, keep: usize) -> Result<usize, Error> {
+    let entities = client.list("/", Depth::Number(1)).await?;
+    let mut backups: Vec<_> = entities
+        .into_iter()
+        .filter_map(|entity| match entity {
+            reqwest_dav::list_cmd::ListEntity::File(file) => Some(file),
+            _ => None,
+        })
+        .filter_map(|file| {
+            let name = file.href.rsplit('/').next()?.to_string();
+            if name.ends_with(".zip") && name.contains(AUTO_BACKUP_MARKER) {
+                Some((file.last_modified, name))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if backups.len() <= keep {
+        return Ok(0);
+    }
+    // 新的排前面，keep 之后的都是待删的
+    backups.sort_by(|a, b| b.0.cmp(&a.0));
+
+    let mut removed = 0;
+    for (_, name) in backups.into_iter().skip(keep) {
+        match client.delete(&format!("/{}", name)).await {
+            Ok(()) => {
+                info!("Auto backup pruned: {}", name);
+                removed += 1;
+            }
+            // 删不掉不算备份失败：这一轮的包已经传上去了，下一轮还会再试
+            Err(e) => log::warn!("Auto backup prune failed for {}: {}", name, e),
+        }
+    }
+    Ok(removed)
 }
 
 /// 跑一次自动备份。返回 Ok(true) 表示确实上传了，Ok(false) 表示没到条件、跳过。
@@ -309,12 +419,11 @@ async fn run_auto_backup_once() -> Result<bool, Error> {
         return Ok(false);
     }
 
-    let mtime = match config_mtime() {
+    let fingerprint = match config_fingerprint() {
         Some(v) => v,
         None => return Ok(false),
     };
-    // 首次运行时状态文件不存在，last 为 0，于是会先备份一次把基线建起来
-    if mtime == read_last_backed_up_mtime() {
+    if Some(fingerprint) == read_last_backed_up_fingerprint() {
         return Ok(false);
     }
 
@@ -353,8 +462,13 @@ async fn run_auto_backup_once() -> Result<bool, Error> {
     let client = dav_client(&url, &username, &password, Some(WEBDAV_FOLDER))?;
     webdav_put(&client, &name, &zip_path).await?;
     // 只有传成功才记账；失败保持旧值，下一轮会重试
-    write_last_backed_up_mtime(mtime);
+    write_last_backed_up_fingerprint(fingerprint);
     info!("Auto backup finished: {}", name);
+
+    // 传完再清理：先删后传的话，中途失败会既没有新包又少了一份旧包
+    if let Err(e) = prune_auto_backups(&client, auto_backup_keep()).await {
+        log::warn!("Auto backup prune failed: {}", e);
+    }
     Ok(true)
 }
 
@@ -413,5 +527,44 @@ pub async fn aliyun(operate: &str, path: String, url: String) -> Result<String, 
                 format!("Local Operate Error: {}", operate).into(),
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_geometry_changes_do_not_change_fingerprint() {
+        // 窗口一挪就重新传一份全量包，正是自动备份堆满网盘的根因
+        let before = fingerprint_config_json(
+            r#"{"app_theme":"dark","translate_window_position_x":10,"translate_window_width":350}"#,
+        );
+        let after = fingerprint_config_json(
+            r#"{"app_theme":"dark","translate_window_position_x":880,"translate_window_width":520}"#,
+        );
+        assert_eq!(before, after);
+        assert!(before.is_some());
+    }
+
+    #[test]
+    fn real_config_changes_do_change_fingerprint() {
+        let before = fingerprint_config_json(r#"{"app_theme":"dark"}"#);
+        let after = fingerprint_config_json(r#"{"app_theme":"light"}"#);
+        assert_ne!(before, after);
+    }
+
+    #[test]
+    fn fingerprint_ignores_key_order() {
+        // config.json 是被整份重写的，键序不该被当成内容变化
+        let a = fingerprint_config_json(r#"{"app_theme":"dark","app_language":"zh_cn"}"#);
+        let b = fingerprint_config_json(r#"{"app_language":"zh_cn","app_theme":"dark"}"#);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn fingerprint_returns_none_on_broken_json() {
+        // 配置正被写到一半时读到半截 JSON，这一轮跳过而不是白传一份
+        assert!(fingerprint_config_json("{not json").is_none());
     }
 }

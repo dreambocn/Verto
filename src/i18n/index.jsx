@@ -53,13 +53,17 @@ i18n.use(lazyLocaleBackend)
     .use(initReactI18next)
     .init({
         lng: 'en',
+        // 每条链末尾都要显式带上 'en'。i18next 的 getFallbackCodes 命中 fallbacks[code]
+        // 之后就直接返回那一条，**不会**再把 default 接在后面 —— 只写 ['pt_br'] 的话，
+        // pt_br 里也没有的键就直接以原始 key 的形式显示出来（新加的设置项在这几种语言下
+        // 全是 config.general.window_keep_alive.title 这样的字面量）。
         fallbackLng: {
-            zh_tw: ['zh_cn'],
-            zh_cn: ['zh_tw'],
-            pt_pt: ['pt_br'],
-            pt_br: ['pt_pt'],
-            nb_no: ['nn_no'],
-            nn_no: ['nb_no'],
+            zh_tw: ['zh_cn', 'en'],
+            zh_cn: ['zh_tw', 'en'],
+            pt_pt: ['pt_br', 'en'],
+            pt_br: ['pt_pt', 'en'],
+            nb_no: ['nn_no', 'en'],
+            nn_no: ['nb_no', 'en'],
             default: ['en'],
         },
         debug: false,

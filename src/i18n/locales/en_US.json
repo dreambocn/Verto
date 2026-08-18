@@ -226,7 +226,8 @@
                 },
                 "auto_backup": {
                     "title": "Auto Backup",
-                    "interval": "Check Interval (minutes)"
+                    "interval": "Check Interval (minutes)",
+                    "keep": "Keep backups"
                 }
             },
             "about": {

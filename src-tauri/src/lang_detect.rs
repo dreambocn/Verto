@@ -46,8 +46,13 @@ pub fn init_lang_detect() {
 // 带 (async)：模型未预热时首次检测要 630ms，不能落在 UI 线程上（见 main.rs 的说明）
 #[tauri::command(async)]
 pub fn lang_detect(text: &str) -> Result<&str, ()> {
+    crate::blocking::in_place(|| lang_detect_inner(text))
+}
+
+fn lang_detect_inner(text: &str) -> Result<&'static str, ()> {
     // 预热之后单次检测约 100µs。但用户把检测引擎切成 local 又没重启时，
-    // init_lang_detect 没跑过，第一次调用会在这里承担那 630ms —— 所以不能同步执行。
+    // init_lang_detect 没跑过，第一次调用会在这里承担那 630ms —— 所以不能同步执行，
+    // 而且要用 in_place 让出 tokio worker（见 src/blocking.rs）。
     if let Some(lang) = DETECTOR.detect_language_of(text) {
         match lang {
             Language::Chinese => Ok("zh_cn"),

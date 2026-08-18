@@ -19,7 +19,7 @@ import { fontList as getFontList, updateTray } from '../../../../utils/tauri-com
 import { useConfig } from '../../../../hooks/useConfig';
 import Flag from '../../../../components/Flag';
 import { useToastStyle } from '../../../../hooks';
-import { clampInput } from '../../../../utils';
+import { clampInput, normalizeInput } from '../../../../utils';
 import { resolveTheme } from '../../../../utils/appearance';
 import { osType } from '../../../../utils/env';
 
@@ -392,6 +392,8 @@ export default function General() {
                                 value={windowKeepAliveTimeout}
                                 labelPlacement='outside-left'
                                 onValueChange={(v) => setWindowKeepAliveTimeout(clampInput(v, 3600))}
+                                // 下限在失焦时才施加，与 Rust 侧 KEEP_ALIVE_TIMEOUT_RANGE 对齐
+                                onBlur={() => setWindowKeepAliveTimeout(normalizeInput(windowKeepAliveTimeout, 5, 3600))}
                                 className='max-w-[100px]'
                             />
                         )}

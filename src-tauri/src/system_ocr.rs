@@ -3,6 +3,12 @@ use dirs::cache_dir;
 #[tauri::command(async)]
 #[cfg(target_os = "windows")]
 pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
+    // 系统 OCR / tesseract 子进程是秒级的活，让出 tokio worker，见 src/blocking.rs
+    crate::blocking::in_place(|| system_ocr_inner(app_handle, lang))
+}
+
+#[cfg(target_os = "windows")]
+fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
     use windows::core::HSTRING;
     use windows::Globalization::Language;
     use windows::Graphics::Imaging::BitmapDecoder;
@@ -63,6 +69,12 @@ pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, St
 #[tauri::command(async)]
 #[cfg(target_os = "macos")]
 pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
+    // 系统 OCR / tesseract 子进程是秒级的活，让出 tokio worker，见 src/blocking.rs
+    crate::blocking::in_place(|| system_ocr_inner(app_handle, lang))
+}
+
+#[cfg(target_os = "macos")]
+fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
     let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
     app_cache_dir_path.push(&app_handle.config().identifier);
     app_cache_dir_path.push("pot_screenshot_cut.png");
@@ -114,6 +126,12 @@ pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, St
 #[tauri::command(async)]
 #[cfg(target_os = "linux")]
 pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
+    // 系统 OCR / tesseract 子进程是秒级的活，让出 tokio worker，见 src/blocking.rs
+    crate::blocking::in_place(|| system_ocr_inner(app_handle, lang))
+}
+
+#[cfg(target_os = "linux")]
+fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
     let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
     app_cache_dir_path.push(&app_handle.config().identifier);
     app_cache_dir_path.push("pot_screenshot_cut.png");
