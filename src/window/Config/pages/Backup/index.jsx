@@ -39,7 +39,6 @@ export default function Backup() {
     const [aliyunQrCodeUrl, setAliyunQrCodeUrl] = useState('');
     const [aliyunUserInfo, setAliyunUserInfo] = useState(null);
     const [aliyunAccessToken, setAliyunAccessToken] = useConfig('aliyun_access_token', '');
-    // const [aliyunRefreshToken, setAliyunRefreshToken] = useConfig('aliyun_refresh_token', '');
     const {
         isOpen: isWebDavListOpen,
         onOpen: onWebDavListOpen,

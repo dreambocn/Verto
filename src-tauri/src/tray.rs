@@ -98,16 +98,16 @@ pub fn update_tray(app_handle: tauri::AppHandle, language: String, copy_mode: St
 
 pub fn tray_event_handler(app: &AppHandle, id: &str) {
     match id {
-        "input_translate" => on_input_translate_click(),
+        "input_translate" => input_translate(),
         "copy_source" => on_auto_copy_click(app, "source"),
         "clipboard_monitor" => on_clipboard_monitor_click(app),
         "copy_target" => on_auto_copy_click(app, "target"),
         "copy_source_target" => on_auto_copy_click(app, "source_target"),
         "copy_disable" => on_auto_copy_click(app, "disable"),
-        "ocr_recognize" => on_ocr_recognize_click(),
-        "ocr_translate" => on_ocr_translate_click(),
-        "config" => on_config_click(),
-        "check_update" => on_check_update_click(),
+        "ocr_recognize" => ocr_recognize(),
+        "ocr_translate" => ocr_translate(),
+        "config" => config_window(),
+        "check_update" => updater_window(),
         "view_log" => on_view_log_click(app),
         "restart" => on_restart_click(app),
         "quit" => on_quit_click(app),
@@ -126,9 +126,6 @@ fn on_tray_click() {
         "disable" => {}
         _ => config_window(),
     }
-}
-fn on_input_translate_click() {
-    input_translate();
 }
 fn on_clipboard_monitor_click(app: &AppHandle) {
     let current = !clipboard_monitor_enabled();
@@ -152,20 +149,6 @@ fn on_auto_copy_click(app: &AppHandle, mode: &str) {
     set("translate_auto_copy", mode);
     app.emit("translate_auto_copy_changed", mode).unwrap();
     update_tray(app.clone(), "".to_string(), mode.to_string());
-}
-fn on_ocr_recognize_click() {
-    ocr_recognize();
-}
-fn on_ocr_translate_click() {
-    ocr_translate();
-}
-
-fn on_config_click() {
-    config_window();
-}
-
-fn on_check_update_click() {
-    updater_window();
 }
 fn on_view_log_click(app: &AppHandle) {
     use tauri_plugin_opener::OpenerExt;

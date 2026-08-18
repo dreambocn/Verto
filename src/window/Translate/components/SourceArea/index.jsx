@@ -19,16 +19,13 @@ import { invoke_plugin } from '../../../../utils/invoke_plugin';
 import * as recognizeServices from '../../../../services/recognize';
 import * as builtinTtsServices from '../../../../services/tts';
 import detect from '../../../../utils/lang_detect';
-import { store } from '../../../../utils/store';
-import { info } from '@tauri-apps/plugin-log';
-import { debug } from '@tauri-apps/plugin-log';
+import { transformVarName } from '../../../../utils/var_name';
 const appWindow = getCurrentWebviewWindow()
 
 export const sourceTextAtom = atom('');
 export const detectLanguageAtom = atom('');
 
 let unlisten = null;
-let timer = null;
 
 export default function SourceArea(props) {
     const { pluginList, serviceInstanceConfigMap } = props;
@@ -49,6 +46,20 @@ export default function SourceArea(props) {
     const { t } = useTranslation();
     const textAreaRef = useRef();
     const speak = useVoice();
+
+    // 三条进文本的路径（插件识别、内置识别、划词/输入）此前各自抄了同一段
+    // 「按配置去换行 → 增量拼接或替换 → 检测语言 → 同步」。
+    const applyIncomingText = (raw) => {
+        const newText = deleteNewline ? raw.replace(/\-\s+/g, '').replace(/\s+/g, ' ') : raw.trim();
+        if (incrementalTranslate) {
+            setSourceText((old) => old + ' ' + newText);
+        } else {
+            setSourceText(newText);
+        }
+        detect_language(newText).then(() => {
+            syncSourceText();
+        });
+    };
 
     const handleNewText = async (text) => {
         text = text.trim();
@@ -83,22 +94,7 @@ export default function SourceArea(props) {
                         }
                     ).then(
                         (v) => {
-                            let newText = v.trim();
-                            if (deleteNewline) {
-                                newText = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                            } else {
-                                newText = v.trim();
-                            }
-                            if (incrementalTranslate) {
-                                setSourceText((old) => {
-                                    return old + ' ' + newText;
-                                });
-                            } else {
-                                setSourceText(newText);
-                            }
-                            detect_language(newText).then(() => {
-                                syncSourceText();
-                            });
+                            applyIncomingText(v);
                         },
                         (e) => {
                             setSourceText(e.toString());
@@ -120,22 +116,7 @@ export default function SourceArea(props) {
                         )
                         .then(
                             (v) => {
-                                let newText = v.trim();
-                                if (deleteNewline) {
-                                    newText = v.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-                                } else {
-                                    newText = v.trim();
-                                }
-                                if (incrementalTranslate) {
-                                    setSourceText((old) => {
-                                        return old + ' ' + newText;
-                                    });
-                                } else {
-                                    setSourceText(newText);
-                                }
-                                detect_language(newText).then(() => {
-                                    syncSourceText();
-                                });
+                                applyIncomingText(v);
                             },
                             (e) => {
                                 setSourceText(e.toString());
@@ -147,22 +128,7 @@ export default function SourceArea(props) {
             }
         } else {
             setWindowType('[SELECTION_TRANSLATE]');
-            let newText = text.trim();
-            if (deleteNewline) {
-                newText = text.replace(/\-\s+/g, '').replace(/\s+/g, ' ');
-            } else {
-                newText = text.trim();
-            }
-            if (incrementalTranslate) {
-                setSourceText((old) => {
-                    return old + ' ' + newText;
-                });
-            } else {
-                setSourceText(newText);
-            }
-            detect_language(newText).then(() => {
-                syncSourceText();
-            });
+            applyIncomingText(text);
         }
     };
 
@@ -305,76 +271,6 @@ export default function SourceArea(props) {
         }
     }
 
-    const transformVarName = function (str) {
-        let str2 = str;
-
-        // snake_case to SNAKE_CASE
-        if (/_[a-z]/.test(str2)) {
-            str2 = str2.split('_').map(it => it.toLocaleUpperCase()).join('_');
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // SNAKE_CASE to kebab-case
-        if (/^[A-Z]+(_[A-Z]+)*$/.test(str2)) {
-            str2 = str2.split('_').map(it => it.toLocaleLowerCase()).join('-');
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // kebab-case to dot.notation
-        if (/-/.test(str2)) {
-            str2 = str2.split('-').map(it => it.toLocaleLowerCase()).join('.');
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // dot.notation to space separated
-        if (/\.[a-z]/.test(str2)) {
-            str2 = str2.replaceAll(/(\.)([a-z])/g, (_, _2, it) => ' ' + it);
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // space separated to Title Case
-        if (/\s[a-z]/.test(str2)) {
-            str2 = str2.replaceAll(/\s([a-z])/g, (_, it) => ' ' + it.toLocaleUpperCase());
-            str2 = str2.substring(0, 1).toLocaleUpperCase() + str2.substring(1);
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // Title Case to CamelCase
-        if (/\s[A-Z]/.test(str2)) {
-            str2 = str2.replaceAll(/\s([A-Z])/g, (_, it) => it);
-            str2 = str2.substring(0, 1).toLocaleLowerCase() + str2.substring(1);
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // CamelCase to PascalCase
-        if (/^[a-z]+[A-Z]+/.test(str2)) {
-            str2 = str2.substring(0, 1).toLocaleUpperCase() + str2.substring(1);
-        }
-        if (str2 !== str) {
-            return str2;
-        }
-
-        // PascalCase to snake_case
-        if (/[^\s][A-Z]/.test(str2)) {
-            str2 = str2.replaceAll(/[A-Z]/g, (it, offset) => {
-                return (offset == 0 ? '' : '_') + it.toLocaleLowerCase();
-            });
-        }
-
-        return str2;
-    }
     useEffect(() => {
         textAreaRef.current.addEventListener("keydown", async (event) => {
             if (event.altKey && event.shiftKey && event.code === 'KeyU') {

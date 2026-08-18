@@ -1,6 +1,5 @@
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import React, { useState, useEffect, useMemo } from 'react';
-import { listen } from '@tauri-apps/api/event';
 import { Button } from '@heroui/react';
 import { BsPinFill } from 'react-icons/bs';
 import { atom, useAtom } from 'jotai';
@@ -8,9 +7,9 @@ import { atom, useAtom } from 'jotai';
 import WindowControl from '../../components/WindowControl';
 import { EMPTY_PLUGIN_INFO, loadServiceTypePlugins } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
-import { readConfigSync, readServiceInstanceConfigs } from '../../utils/store';
+import { createCloseOnBlur } from '../../utils/close_on_blur';
 import { osType } from '../../utils/env';
-import { useConfig } from '../../hooks';
+import { useConfig, useServiceInstanceConfigs } from '../../hooks';
 import ControlArea from './ControlArea';
 import ImageArea from './ImageArea';
 import TextArea from './TextArea';
@@ -20,37 +19,8 @@ const appWindow = getCurrentWebviewWindow()
 // 读的一方用 `?? EMPTY_PLUGIN_INFO` 兜底，见 TextArea / ControlArea。
 export const pluginListAtom = atom(null);
 
-let blurTimeout = null;
-
-const listenBlur = () => {
-    return listen('tauri://blur', () => {
-        if (appWindow.label === 'recognize') {
-            if (blurTimeout) {
-                clearTimeout(blurTimeout);
-            }
-            // 50ms后关闭窗口，因为在 windows 下拖动窗口时会先切换成 blur 再立即切换成 focus
-            // 如果直接关闭将导致窗口无法拖动
-            blurTimeout = setTimeout(async () => {
-                await appWindow.close();
-            }, 50);
-        }
-    });
-};
-
-let unlisten = listenBlur();
-// 取消 blur 监听
-const unlistenBlur = () => {
-    unlisten.then((f) => {
-        f();
-    });
-};
-
-// 监听 focus 事件取消 blurTimeout 时间之内的关闭窗口
-void listen('tauri://focus', () => {
-    if (blurTimeout) {
-        clearTimeout(blurTimeout);
-    }
-});
+// 失焦关窗的机制收敛在 utils/close_on_blur.js，翻译窗共用同一份
+const { arm: armCloseOnBlur, disarm: unlistenBlur } = createCloseOnBlur({ delay: 50 });
 
 export default function Recognize() {
     const [pluginList, setPluginList] = useAtom(pluginListAtom);
@@ -62,23 +32,7 @@ export default function Recognize() {
     // （只认快照会让新加的服务一直拿着 {}，见 readServiceInstanceConfigs）；
     // 插件目录只在真的配了插件服务时才扫、才等。
     const serviceInstanceKeys = useMemo(() => serviceInstanceList ?? [], [serviceInstanceList]);
-    const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState({});
-    useEffect(() => {
-        setServiceInstanceConfigMap(
-            Object.fromEntries(serviceInstanceKeys.map((key) => [key, readConfigSync(key) ?? {}]))
-        );
-        let cancelled = false;
-        readServiceInstanceConfigs(serviceInstanceKeys)
-            .then((map) => {
-                if (!cancelled) {
-                    setServiceInstanceConfigMap(map);
-                }
-            })
-            .catch((e) => console.error('load service instance config failed:', e));
-        return () => {
-            cancelled = true;
-        };
-    }, [serviceInstanceKeys]);
+    const serviceInstanceConfigMap = useServiceInstanceConfigs(serviceInstanceKeys);
     const needsPluginList = serviceInstanceKeys.some(whetherPluginService);
 
     useEffect(() => {
@@ -114,7 +68,7 @@ export default function Recognize() {
                         onPress={() => {
                             if (pined) {
                                 if (closeOnBlur) {
-                                    unlisten = listenBlur();
+                                    armCloseOnBlur();
                                 }
                                 appWindow.setAlwaysOnTop(false);
                             } else {

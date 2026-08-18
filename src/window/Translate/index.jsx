@@ -13,56 +13,16 @@ import TargetArea from './components/TargetArea';
 import { EMPTY_PLUGIN_LIST, loadPluginList } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
 import { osType } from '../../utils/env';
-import { useConfig } from '../../hooks';
-import { readConfigSync, readServiceInstanceConfigs, setConfigs } from '../../utils/store';
-import { info } from '@tauri-apps/plugin-log';
+import { useConfig, useServiceInstanceConfigs } from '../../hooks';
+import { setConfigs } from '../../utils/store';
+import { createCloseOnBlur } from '../../utils/close_on_blur';
 const appWindow = getCurrentWebviewWindow()
 
-let blurTimeout = null;
 let resizeTimeout = null;
 let moveTimeout = null;
 
-const listenBlur = () => {
-    return listen('tauri://blur', () => {
-        if (appWindow.label === 'translate') {
-            if (blurTimeout) {
-                clearTimeout(blurTimeout);
-            }
-            info('Blur');
-            // 100ms后关闭窗口，因为在 windows 下拖动窗口时会先切换成 blur 再立即切换成 focus
-            // 如果直接关闭将导致窗口无法拖动
-            blurTimeout = setTimeout(async () => {
-                info('Confirm Blur');
-                await appWindow.close();
-            }, 100);
-        }
-    });
-};
-
-let unlisten = listenBlur();
-// 取消 blur 监听
-const unlistenBlur = () => {
-    unlisten.then((f) => {
-        f();
-    });
-};
-
-// 监听 focus 事件取消 blurTimeout 时间之内的关闭窗口
-void listen('tauri://focus', () => {
-    info('Focus');
-    if (blurTimeout) {
-        info('Cancel Close');
-        clearTimeout(blurTimeout);
-    }
-});
-// 监听 move 事件取消 blurTimeout 时间之内的关闭窗口
-void listen('tauri://move', () => {
-    info('Move');
-    if (blurTimeout) {
-        info('Cancel Close');
-        clearTimeout(blurTimeout);
-    }
-});
+// 失焦关窗的机制收敛在 utils/close_on_blur.js，识别窗共用同一份
+const { arm: armCloseOnBlur, disarm: unlistenBlur } = createCloseOnBlur({ delay: 100, log: true });
 
 export default function Translate() {
     const [closeOnBlur] = useConfig('translate_close_on_blur', true);
@@ -182,23 +142,7 @@ export default function Translate() {
     // 各服务实例的配置就存在 config.json 里。先用启动快照同步铺一层（首帧就有值，
     // 不必为每个实例各等一次 IPC），再并发拉一遍 store 补上跨窗口的新增和改动 ——
     // 只认快照的话新加的服务会一直拿着 {}，理由见 readServiceInstanceConfigs。
-    const [serviceInstanceConfigMap, setServiceInstanceConfigMap] = useState({});
-    useEffect(() => {
-        setServiceInstanceConfigMap(
-            Object.fromEntries(serviceInstanceKeys.map((key) => [key, readConfigSync(key) ?? {}]))
-        );
-        let cancelled = false;
-        readServiceInstanceConfigs(serviceInstanceKeys)
-            .then((map) => {
-                if (!cancelled) {
-                    setServiceInstanceConfigMap(map);
-                }
-            })
-            .catch((e) => console.error('load service instance config failed:', e));
-        return () => {
-            cancelled = true;
-        };
-    }, [serviceInstanceKeys]);
+    const serviceInstanceConfigMap = useServiceInstanceConfigs(serviceInstanceKeys);
 
     // 插件信息只有插件类服务实例在渲染时要用（图标、显示名）。一个插件服务都没配的用户
     // 既不该为这次目录扫描白等一帧空白窗口，也不必真去扫。
@@ -241,7 +185,7 @@ export default function Translate() {
                         onPress={() => {
                             if (pined) {
                                 if (closeOnBlur) {
-                                    unlisten = listenBlur();
+                                    armCloseOnBlur();
                                 }
                                 appWindow.setAlwaysOnTop(false);
                             } else {
