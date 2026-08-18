@@ -175,6 +175,41 @@ pub fn get(key: &str) -> Option<Value> {
     state.0.get(key)
 }
 
+/// 读配置；缺失时写入默认值并返回它。
+///
+/// 这三个 helper 收敛的是散在 11 处的同一段 6 行 match。原来每处都写
+/// `v.as_str().unwrap()`，配置里那一项万一是别的类型就直接 panic ——
+/// 收到一处之后顺带改成回落到默认值：用户手改坏了 config.json 不该让应用起不来。
+pub fn get_or_init_str(key: &str, default: &str) -> String {
+    match get(key).as_ref().and_then(Value::as_str) {
+        Some(v) => v.to_string(),
+        None => {
+            set(key, default);
+            default.to_string()
+        }
+    }
+}
+
+pub fn get_or_init_i64(key: &str, default: i64) -> i64 {
+    match get(key).as_ref().and_then(Value::as_i64) {
+        Some(v) => v,
+        None => {
+            set(key, default);
+            default
+        }
+    }
+}
+
+pub fn get_or_init_bool(key: &str, default: bool) -> bool {
+    match get(key).as_ref().and_then(Value::as_bool) {
+        Some(v) => v,
+        None => {
+            set(key, default);
+            default
+        }
+    }
+}
+
 pub fn set<T: serde::ser::Serialize>(key: &str, value: T) {
     let state = APP.get().unwrap().state::<StoreWrapper>();
     state.0.set(key.to_string(), json!(value));

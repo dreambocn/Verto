@@ -1,4 +1,4 @@
-use crate::config::{get, set};
+use crate::config::get_or_init_i64;
 use crate::window::*;
 use crate::APP;
 use log::{info, warn};
@@ -7,13 +7,7 @@ use tauri_plugin_notification::NotificationExt;
 use tiny_http::{Request, Response, Server};
 
 pub fn start_server() {
-    let port = match get("server_port") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("server_port", 60828);
-            60828
-        }
-    };
+    let port = get_or_init_i64("server_port", 60828);
     thread::spawn(move || {
         let server = match Server::http(format!("127.0.0.1:{port}")) {
             Ok(v) => v,

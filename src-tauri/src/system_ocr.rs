@@ -1,9 +1,9 @@
-use dirs::cache_dir;
 
+/// 系统 OCR 入口。三个平台的实现在下面各自的 `system_ocr_inner`，
+/// 这层壳只负责「让出 tokio worker」—— 系统 OCR / tesseract 子进程都是秒级的活，
+/// 详见 src/blocking.rs。原来这层壳按平台写了三遍，内容一模一样。
 #[tauri::command(async)]
-#[cfg(target_os = "windows")]
 pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
-    // 系统 OCR / tesseract 子进程是秒级的活，让出 tokio worker，见 src/blocking.rs
     crate::blocking::in_place(|| system_ocr_inner(app_handle, lang))
 }
 
@@ -15,11 +15,9 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::{FileAccessMode, StorageFile};
 
-    let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().identifier);
-    app_cache_dir_path.push("pot_screenshot_cut.png");
+    let app_cache_dir_path = crate::paths::screenshot_cut_path();
 
-    let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
+    let path = crate::paths::to_plain_string(&app_cache_dir_path);
 
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))
         .unwrap()
@@ -66,18 +64,9 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
     }
 }
 
-#[tauri::command(async)]
-#[cfg(target_os = "macos")]
-pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
-    // 系统 OCR / tesseract 子进程是秒级的活，让出 tokio worker，见 src/blocking.rs
-    crate::blocking::in_place(|| system_ocr_inner(app_handle, lang))
-}
-
 #[cfg(target_os = "macos")]
 fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
-    let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().identifier);
-    app_cache_dir_path.push("pot_screenshot_cut.png");
+    let app_cache_dir_path = crate::paths::screenshot_cut_path();
 
     use tauri::path::BaseDirectory;
     use tauri::Manager;
@@ -123,18 +112,9 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
     }
 }
 
-#[tauri::command(async)]
-#[cfg(target_os = "linux")]
-pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
-    // 系统 OCR / tesseract 子进程是秒级的活，让出 tokio worker，见 src/blocking.rs
-    crate::blocking::in_place(|| system_ocr_inner(app_handle, lang))
-}
-
 #[cfg(target_os = "linux")]
 fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
-    let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().identifier);
-    app_cache_dir_path.push("pot_screenshot_cut.png");
+    let app_cache_dir_path = crate::paths::screenshot_cut_path();
     let mut args = ["", ""];
     if lang != "auto" {
         args = ["-l", lang];

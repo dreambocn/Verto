@@ -8,9 +8,6 @@ pub fn screenshot(x: i32, y: i32) {
 }
 
 fn screenshot_inner(x: i32, y: i32) {
-    use crate::APP;
-    use dirs::cache_dir;
-    use std::fs;
     use xcap::Monitor;
     info!("Screenshot screen with position: x={}, y={}", x, y);
     let monitors = Monitor::all().unwrap();
@@ -22,15 +19,7 @@ fn screenshot_inner(x: i32, y: i32) {
             monitor.y().unwrap_or_default()
         );
         if monitor.x().unwrap_or_default() == x && monitor.y().unwrap_or_default() == y {
-            let handle = APP.get().unwrap();
-            let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-            app_cache_dir_path.push(&handle.config().identifier);
-            if !app_cache_dir_path.exists() {
-                // 创建目录
-                fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-            }
-            app_cache_dir_path.push("pot_screenshot.png");
-
+            let app_cache_dir_path = crate::paths::screenshot_path();
             let image = monitor.capture_image().unwrap();
             image.save(&app_cache_dir_path).unwrap();
             break;

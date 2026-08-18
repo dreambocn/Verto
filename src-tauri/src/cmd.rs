@@ -41,21 +41,18 @@ pub fn get_text(state: tauri::State<StringWrapper>) -> String {
 }
 
 #[tauri::command(async)]
-pub fn cut_image(left: u32, top: u32, width: u32, height: u32, app_handle: tauri::AppHandle) {
-    in_place(|| cut_image_inner(left, top, width, height, app_handle))
+pub fn cut_image(left: u32, top: u32, width: u32, height: u32) {
+    in_place(|| cut_image_inner(left, top, width, height))
 }
 
-fn cut_image_inner(left: u32, top: u32, width: u32, height: u32, app_handle: tauri::AppHandle) {
-    use dirs::cache_dir;
+fn cut_image_inner(left: u32, top: u32, width: u32, height: u32) {
     use image::GenericImage;
     info!("Cut image: {}x{}+{}+{}", width, height, left, top);
-    let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().identifier);
-    app_cache_dir_path.push("pot_screenshot.png");
-    if !app_cache_dir_path.exists() {
+    let src_path = crate::paths::screenshot_path();
+    if !src_path.exists() {
         return;
     }
-    let mut img = match image::open(&app_cache_dir_path) {
+    let mut img = match image::open(&src_path) {
         Ok(v) => v,
         Err(e) => {
             error!("{:?}", e.to_string());
@@ -63,9 +60,7 @@ fn cut_image_inner(left: u32, top: u32, width: u32, height: u32, app_handle: tau
         }
     };
     let img2 = img.sub_image(left, top, width, height);
-    app_cache_dir_path.pop();
-    app_cache_dir_path.push("pot_screenshot_cut.png");
-    match img2.to_image().save(&app_cache_dir_path) {
+    match img2.to_image().save(crate::paths::screenshot_cut_path()) {
         Ok(_) => {}
         Err(e) => {
             error!("{:?}", e.to_string());
@@ -74,22 +69,19 @@ fn cut_image_inner(left: u32, top: u32, width: u32, height: u32, app_handle: tau
 }
 
 #[tauri::command(async)]
-pub fn get_base64(app_handle: tauri::AppHandle) -> String {
-    in_place(|| get_base64_inner(app_handle))
+pub fn get_base64() -> String {
+    in_place(get_base64_inner)
 }
 
-fn get_base64_inner(app_handle: tauri::AppHandle) -> String {
+fn get_base64_inner() -> String {
     use base64::{engine::general_purpose, Engine as _};
-    use dirs::cache_dir;
     use std::fs::File;
     use std::io::Read;
-    let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().identifier);
-    app_cache_dir_path.push("pot_screenshot_cut.png");
-    if !app_cache_dir_path.exists() {
+    let path = crate::paths::screenshot_cut_path();
+    if !path.exists() {
         return "".to_string();
     }
-    let mut file = File::open(app_cache_dir_path).unwrap();
+    let mut file = File::open(path).unwrap();
     let mut vec = Vec::new();
     match file.read_to_end(&mut vec) {
         Ok(_) => {}
@@ -103,20 +95,16 @@ fn get_base64_inner(app_handle: tauri::AppHandle) -> String {
 }
 
 #[tauri::command(async)]
-pub fn copy_img(app_handle: tauri::AppHandle, width: usize, height: usize) -> Result<(), Error> {
-    in_place(|| copy_img_inner(app_handle, width, height))
+pub fn copy_img(width: usize, height: usize) -> Result<(), Error> {
+    in_place(|| copy_img_inner(width, height))
 }
 
-fn copy_img_inner(app_handle: tauri::AppHandle, width: usize, height: usize) -> Result<(), Error> {
+fn copy_img_inner(width: usize, height: usize) -> Result<(), Error> {
     use arboard::{Clipboard, ImageData};
-    use dirs::cache_dir;
     use image::ImageReader;
     use std::borrow::Cow;
 
-    let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-    app_cache_dir_path.push(&app_handle.config().identifier);
-    app_cache_dir_path.push("pot_screenshot_cut.png");
-    let data = ImageReader::open(app_cache_dir_path)?.decode()?;
+    let data = ImageReader::open(crate::paths::screenshot_cut_path())?.decode()?;
 
     let img = ImageData {
         width,

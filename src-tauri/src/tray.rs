@@ -1,5 +1,5 @@
 use crate::clipboard::*;
-use crate::config::{get, set};
+use crate::config::{get_or_init_bool, get_or_init_str, set};
 use crate::window::config_window;
 use crate::window::input_translate;
 use crate::window::ocr_recognize;
@@ -16,22 +16,10 @@ use tauri::{AppHandle, Manager};
 /// create_tray 和 update_tray 共用，保证首建和重建读的是同一套值。
 fn resolve_menu_args(mut language: String, mut copy_mode: String) -> (String, bool, String) {
     if language.is_empty() {
-        language = match get("app_language") {
-            Some(v) => v.as_str().unwrap().to_string(),
-            None => {
-                set("app_language", "en");
-                "en".to_string()
-            }
-        };
+        language = get_or_init_str("app_language", "en");
     }
     if copy_mode.is_empty() {
-        copy_mode = match get("translate_auto_copy") {
-            Some(v) => v.as_str().unwrap().to_string(),
-            None => {
-                set("translate_auto_copy", "disable");
-                "disable".to_string()
-            }
-        };
+        copy_mode = get_or_init_str("translate_auto_copy", "disable");
     }
     (language, clipboard_monitor_enabled(), copy_mode)
 }
@@ -40,13 +28,7 @@ fn resolve_menu_args(mut language: String, mut copy_mode: String) -> (String, bo
 /// 都要读它，key 名和默认值只在这里定义一次 —— 两边不一致会让托盘勾选状态和实际
 /// 监听状态对不上。
 pub fn clipboard_monitor_enabled() -> bool {
-    match get("clipboard_monitor") {
-        Some(v) => v.as_bool().unwrap(),
-        None => {
-            set("clipboard_monitor", false);
-            false
-        }
-    }
+    get_or_init_bool("clipboard_monitor", false)
 }
 
 // Create the tray icon (called once in setup)
@@ -135,13 +117,7 @@ pub fn tray_event_handler(app: &AppHandle, id: &str) {
 
 #[cfg(target_os = "windows")]
 fn on_tray_click() {
-    let event = match get("tray_click_event") {
-        Some(v) => v.as_str().unwrap().to_string(),
-        None => {
-            set("tray_click_event", "config");
-            "config".to_string()
-        }
-    };
+    let event = get_or_init_str("tray_click_event", "config");
     match event.as_str() {
         "config" => config_window(),
         "translate" => crate::window::input_translate(),

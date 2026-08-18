@@ -5,10 +5,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::config::get;
-use crate::config::set;
+use crate::config::get_or_init_i64;
 use crate::StringWrapper;
 use crate::APP;
-use dirs::cache_dir;
 use log::{info, warn};
 use once_cell::sync::Lazy;
 use tauri::Emitter;
@@ -541,22 +540,22 @@ pub fn config_window() {
     let _ = window.set_focus();
 }
 
+/// 翻译窗口的定位方式：`"mouse"` 跟随鼠标，其余为记住的上次位置。
+///
+/// 缺省不写回配置（与其它 get_or_init_* 不同）：这一项没设置过时按跟随鼠标处理，
+/// 但用户还没在设置里选过，不该替他落一个值。
+fn translate_window_position_type() -> String {
+    get("translate_window_position")
+        .as_ref()
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("mouse")
+        .to_string()
+}
+
 /// 翻译窗口的尺寸（逻辑像素），来自配置。
 fn translate_window_size() -> (f64, f64) {
-    let width = match get("translate_window_width") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("translate_window_width", 350);
-            350
-        }
-    };
-    let height = match get("translate_window_height") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("translate_window_height", 420);
-            420
-        }
-    };
+    let width = get_or_init_i64("translate_window_width", 350);
+    let height = get_or_init_i64("translate_window_height", 420);
     (width as f64, height as f64)
 }
 
@@ -570,12 +569,7 @@ fn translate_window_position(
     mouse: (i32, i32),
     size: (f64, f64),
 ) -> (f64, f64) {
-    let position_type = match get("translate_window_position") {
-        Some(v) => v.as_str().unwrap().to_string(),
-        None => "mouse".to_string(),
-    };
-
-    if position_type != "mouse" {
+    if translate_window_position_type() != "mouse" {
         // 前端存这两个值时调过 toLogical，本来就是 points，直接用
         let x = get("translate_window_position_x")
             .and_then(|v| v.as_i64())
@@ -690,66 +684,39 @@ pub fn selection_translate() {
     });
 }
 
-pub fn input_translate() {
+/// 把 payload 写进共享状态、开翻译窗、投 new_text。
+///
+/// 三个入口（输入翻译 / 指定文本翻译 / 截图翻译）只差 payload，和输入翻译要不要
+/// 重新居中。划词翻译不走这里：它必须先建窗后取词（见 selection_translate）。
+fn dispatch_translate(payload: &str, recenter: bool) {
     let app_handle = APP.get().unwrap();
-    // Clear State
     let state: tauri::State<StringWrapper> = app_handle.state();
-    state
-        .0
-        .lock()
-        .unwrap()
-        .replace_range(.., "[INPUT_TRANSLATE]");
+    state.0.lock().unwrap().replace_range(.., payload);
+
     let (window, window_state) = translate_window();
     focus_if_visible(&window, window_state);
-    let position_type = match get("translate_window_position") {
-        Some(v) => v.as_str().unwrap().to_string(),
-        None => "mouse".to_string(),
-    };
-    if position_type == "mouse" {
+    // 「跟随鼠标」模式下，输入翻译不该跟着鼠标跑，居中更合适
+    if recenter && translate_window_position_type() == "mouse" {
         let _ = window.center();
     }
+    emit_or_warn(&window, "new_text", payload);
+}
 
-    emit_or_warn(&window, "new_text", "[INPUT_TRANSLATE]");
+pub fn input_translate() {
+    dispatch_translate("[INPUT_TRANSLATE]", true);
 }
 
 pub fn text_translate(text: String) {
-    let app_handle = APP.get().unwrap();
-    // Clear State
-    let state: tauri::State<StringWrapper> = app_handle.state();
-    state.0.lock().unwrap().replace_range(.., &text);
-    let (window, window_state) = translate_window();
-    focus_if_visible(&window, window_state);
-    emit_or_warn(&window, "new_text", text);
+    dispatch_translate(&text, false);
 }
 
 pub fn image_translate() {
-    let app_handle = APP.get().unwrap();
-    let state: tauri::State<StringWrapper> = app_handle.state();
-    state
-        .0
-        .lock()
-        .unwrap()
-        .replace_range(.., "[IMAGE_TRANSLATE]");
-    let (window, window_state) = translate_window();
-    focus_if_visible(&window, window_state);
-    emit_or_warn(&window, "new_text", "[IMAGE_TRANSLATE]");
+    dispatch_translate("[IMAGE_TRANSLATE]", false);
 }
 
 pub fn recognize_window() {
-    let width = match get("recognize_window_width") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("recognize_window_width", 800);
-            800
-        }
-    };
-    let height = match get("recognize_window_height") {
-        Some(v) => v.as_i64().unwrap(),
-        None => {
-            set("recognize_window_height", 400);
-            400
-        }
-    };
+    let width = get_or_init_i64("recognize_window_width", 800);
+    let height = get_or_init_i64("recognize_window_height", 400);
     let size = (width as f64, height as f64);
 
     // 识别窗口居中显示。同样先算好几何再建窗，避免先落在屏幕角上再 center 的中间态。
@@ -769,15 +736,7 @@ fn screenshot_window() -> WebviewWindow {
     focus_if_visible(&window, state);
 
     window.set_skip_taskbar(true).unwrap();
-    #[cfg(target_os = "macos")]
-    {
-        let monitor = window.current_monitor().unwrap().unwrap();
-        let size = monitor.size();
-        window.set_decorations(false).unwrap();
-        window.set_size(*size).unwrap();
-    }
-
-    #[cfg(not(target_os = "macos"))]
+    // 函数本身已是 cfg(not(macos))，这里不必也不能再按平台分叉
     window.set_fullscreen(true).unwrap();
 
     window.set_always_on_top(true).unwrap();
@@ -794,16 +753,8 @@ fn capture_screen_then(on_captured: fn()) {
         // 菜单回调都在主线程，同步等会把 UI 冻住整个框选过程，所以丢后台线程。
         // 后续的建窗从非主线程发起没问题，见 selection_translate 的说明。
         spawn_once(&CAPTURE_IN_FLIGHT, move || {
-            let app_handle = APP.get().unwrap();
-            let mut app_cache_dir_path = cache_dir().expect("Get Cache Dir Failed");
-            app_cache_dir_path.push(&app_handle.config().identifier);
-            if !app_cache_dir_path.exists() {
-                // 创建目录
-                fs::create_dir_all(&app_cache_dir_path).expect("Create Cache Dir Failed");
-            }
-            app_cache_dir_path.push("pot_screenshot_cut.png");
-
-            let path = app_cache_dir_path.to_string_lossy().replace("\\\\?\\", "");
+            let app_cache_dir_path = crate::paths::screenshot_cut_path();
+            let path = crate::paths::to_plain_string(&app_cache_dir_path);
             info!("Screenshot path: {}", path);
             // 先删除旧截图：screencapture 在用户按 ESC 取消或直接点击不拖拽时，
             // 退出码仍是 0 但不会写文件。若不删除旧文件，无法区分"本次截了图"与

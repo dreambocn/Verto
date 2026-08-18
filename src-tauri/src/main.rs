@@ -10,6 +10,7 @@ mod error;
 mod hotkey;
 mod lang_detect;
 mod migrate;
+mod paths;
 mod screenshot;
 mod server;
 mod system_ocr;
