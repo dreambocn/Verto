@@ -37,7 +37,7 @@ jobs:
             - name: Install Tauri Linux system deps
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libpipewire-0.3-dev
+                  sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libpipewire-0.3-dev libgbm-dev
 
             - name: Setup Rust toolchain
               uses: dtolnay/rust-toolchain@stable
@@ -169,14 +169,18 @@ jobs:
               run: |
                   export TAURI_SIGNING_PRIVATE_KEY="${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
                   export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
-                  export APPLE_SIGNING_IDENTITY="${{ secrets.APPLE_SIGNING_IDENTITY }}"
-                  export APPLE_CERTIFICATE="${{ secrets.APPLE_CERTIFICATE }}"
-                  export APPLE_CERTIFICATE_PASSWORD="${{ secrets.APPLE_CERTIFICATE_PASSWORD }}"
-                  export APPLE_TEAM_ID="${{ secrets.APPLE_TEAM_ID }}"
-                  export APPLE_API_ISSUER="${{ secrets.APPLE_API_ISSUER }}"
-                  export APPLE_API_KEY="${{ secrets.APPLE_API_KEY }}"
-                  export APPLE_ID="${{ secrets.APPLE_ID }}"
-                  export APPLE_PASSWORD="${{ secrets.APPLE_PASSWORD }}"
+                  # 未配置 Apple 签名 secrets 时跳过代码签名（构建未签名产物，可安装但需绕过 Gatekeeper）；
+                  # 配置后自动恢复签名 + 公证。直接导出空字符串会让 tauri 误以为要签名，security import 空证书必失败。
+                  if [ -n "${{ secrets.APPLE_CERTIFICATE }}" ]; then
+                      export APPLE_SIGNING_IDENTITY="${{ secrets.APPLE_SIGNING_IDENTITY }}"
+                      export APPLE_CERTIFICATE="${{ secrets.APPLE_CERTIFICATE }}"
+                      export APPLE_CERTIFICATE_PASSWORD="${{ secrets.APPLE_CERTIFICATE_PASSWORD }}"
+                      export APPLE_TEAM_ID="${{ secrets.APPLE_TEAM_ID }}"
+                      export APPLE_API_ISSUER="${{ secrets.APPLE_API_ISSUER }}"
+                      export APPLE_API_KEY="${{ secrets.APPLE_API_KEY }}"
+                      export APPLE_ID="${{ secrets.APPLE_ID }}"
+                      export APPLE_PASSWORD="${{ secrets.APPLE_PASSWORD }}"
+                  fi
                   pnpm tauri build --target ${{ matrix.target }}
                   sudo chmod +x src-tauri/resources/*
                   chmod +x src-tauri/resources/*

@@ -8,7 +8,7 @@ Verto fork 自 [pot-app/pot-desktop](https://github.com/pot-app/pot-desktop)。�
 
 ---
 
-## [4.0.0] — 待发布
+## [4.0.0] — 2026-08-23
 
 本条目覆盖 `refactor/modernization` 分支相对上游 master 的全部 **63 个提交**（282 个文件，+11521 / −11625）。
 

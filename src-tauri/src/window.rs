@@ -775,6 +775,7 @@ pub fn precreate_screenshot_window() {
 
 /// 截图窗口当前挂着的 success 监听。复用后同一个窗口可能残留上一次未触发的监听，
 /// 不摘掉的话下次 success 会同时命中新旧多个回调，错开识别/截图翻译两条路径。
+#[cfg(not(target_os = "macos"))]
 static SCREENSHOT_SUCCESS_LISTENER: Lazy<Mutex<Option<tauri::EventId>>> =
     Lazy::new(|| Mutex::new(None));
 
