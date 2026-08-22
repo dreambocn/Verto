@@ -35,9 +35,8 @@ async function resolveUpdater() {
             'windows-i686': { signature: windows_i686_sig, url: windows_i686 },
             'windows-aarch64': { signature: windows_aarch64_sig, url: windows_aarch64 },
             'linux-x86_64': { signature: linux_x86_64_sig, url: linux_x86_64 },
-            'linux-i686': { signature: darwin_aarch64_sig, url: darwin_aarch64 },
-            'linux-aarch64': { signature: darwin_aarch64_sig, url: darwin_aarch64 },
-            'linux-armv7': { signature: darwin_aarch64_sig, url: darwin_aarch64 },
+            // 只列实际构建出更新产物的平台。linux-i686 / aarch64 / armv7 当前只出 deb/rpm、
+            // 不出 AppImage 更新包，不写进清单（写进去也只能指向不存在或错误的资产）。
         },
     };
     fs.writeFile('./update.json', JSON.stringify(updateData), (e) => {

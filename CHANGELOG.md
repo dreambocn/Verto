@@ -50,6 +50,8 @@ bundle identifier 与配置目录变更、Tauri v1 → v2 全量迁移，老用�
 - **首帧不再等 IPC**。插件目录扫描改为并行且只在真的配了插件类服务时才等待；配置读取从 40+ 次串行 IPC 往返改为一次全量快照。
 - **前端体积收敛**。翻译窗口静态加载 1.54MB → 1.03MB JS（−33%）；主 chunk 2137kB → 439kB（vendor 拆分 + 按窗口懒加载）；19 份语言包从静态打包改为按需加载；flag-icons 421KB 全量国旗 CSS 换成按需 SVG，`dist/assets` 从 164 个文件降到 20 个。文档打开到首帧绘制 293ms → 236ms。
 - **删除常驻 daemon 空白窗口**，回收一个 WebView 实例（Windows 下对应一组 `msedgewebview2.exe` 进程）。这是 Tauri v1 的遗留写法，v2 的 `AppHandle` 已直接提供显示器查询 API。
+- **截图命令从约 2.4s 降到约 0.8s**。`image.save()` 默认走 PNG 最慢的 Adaptive filter（每行试 5 种 filter），对截图这类自然图像压缩收益极小，改用 Fast + Sub filter。
+- **首次 / 连续 OCR 的 WebView 冷启动消除**。截图窗口纳入隐藏复用，并在启动时预热（跟随「关闭窗口后」配置回收），出十字框选界面约 1s。
 - **release 日志收敛到 Info**，tao / wry / hyper / sqlx 单独压到 Warn。
 
 ### 变更（Changed）
@@ -91,6 +93,11 @@ bundle identifier 与配置目录变更、Tauri v1 → v2 全量迁移，老用�
 - 备份 zip 写入使用 `write` 而非 `write_all`，部分写入会损坏备份文件。
 - CI 产物名仍写死上游 `pot` 前缀，与 `productName` 不匹配，导致改名和更新清单指向不存在的文件。
 - `webview.*.json` 里的更新公钥仍是上游的，签名验证必然失败。
+- **Windows 开发 / 运行时（release 前验收发现）**：
+  - `pnpm tauri dev` 崩溃：vite 监听 `src-tauri/target` 里被锁定的 `verto.exe` 触发 `EBUSY`，watcher 崩溃连带 dev server 退出。已让 vite 忽略该目录。
+  - **Windows 上所有 Tauri IPC 失败**（`missing Origin header`）：建窗时的 `--disable-web-security` 让 WebView2 省略 IPC 请求的 `Origin` 头，Tauri v2 的 IPC 校验拒收全部命令，导致配置加载失败、语言标签显示 `languages.undefined`、翻译/识别不可用。该参数只影响 WebView2（Windows），移除后 Windows 行为与 macOS / Linux 对齐。
+  - **翻译窗口整体空白**（按钮、语言选择框全部消失）：`useEffect` 引用了未声明的 `unlisten`，React 卸载整棵组件树。
+  - **语言交换按钮崩溃**：`LanguageArea` 误用了未定义的 `secondLanguage`，应为 `translateSecondLanguage`。
 
 **窗口复用重构引入的缺陷（本轮代码审查修复，13 项）**
 
