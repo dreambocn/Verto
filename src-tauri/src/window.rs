@@ -27,9 +27,10 @@ use tauri::WebviewWindowBuilder;
 // 下次唤起直接复用；但一直留着又会白白占住 WebView 的内存，所以隐藏满
 // WINDOW_IDLE_RECLAIM 之后再真正销毁，把内存还回去。
 
-/// 参与复用的窗口。其余窗口（config / updater / screenshot）都是低频且需要全新
-/// 状态，保持"关闭即销毁"。
-const REUSABLE_WINDOWS: [&str; 2] = ["translate", "recognize"];
+/// 参与复用的窗口。截图窗口虽然每次要全新取图，但它在 OCR 热路径上，冷启动
+/// WebView 实测约 2 秒；改为复用 + 前端监听 new_screenshot 重取图（见
+/// Screenshot/index.jsx），其余窗口（config / updater）保持"关闭即销毁"。
+const REUSABLE_WINDOWS: [&str; 3] = ["translate", "recognize", "screenshot"];
 
 /// 窗口隐藏后闲置多久销毁的默认值。5 分钟：连续使用期间次次秒开，离开工作后内存回落。
 const DEFAULT_KEEP_ALIVE_TIMEOUT: u64 = 300;
@@ -462,7 +463,6 @@ fn build_window(
                 WebviewUrl::App("index.html".into()),
             )
             .position(position.0, position.1)
-            .additional_browser_args("--disable-web-security")
             .title(title)
             // 窗口建好后先不可见，由前端在内容渲染完成后自己显出来，避免 webview 白底
             // 在内容加载前先闪一下。异常兜底见下方 schedule_show_fallback，前端崩溃时
@@ -740,8 +740,43 @@ fn screenshot_window() -> WebviewWindow {
     window.set_fullscreen(true).unwrap();
 
     window.set_always_on_top(true).unwrap();
+    if state == WindowState::Restored {
+        // 复用了隐藏中的截图窗口（含启动时预热的那份）：前端已就绪，直接触发取图
+        let _ = window.emit("new_screenshot", ());
+    } else {
+        // 新建窗口：等前端挂载并发出就绪信号再取图，避免事件在 listener 挂上前丢失
+        let w = window.clone();
+        window.once("screenshot_ready", move |_| {
+            let _ = w.emit("new_screenshot", ());
+        });
+    }
     window
 }
+
+/// 启动时预热截图窗口（仅非 macOS 有此窗口）。
+///
+/// 首次 OCR 的 WebView 冷启动实测约 2 秒，主要花在拉起整套 webview 进程 + 加载前端。
+/// 启动时提前把窗口建出来（隐藏、不取图），让前端在后台加载完；之后首次 OCR 直接
+/// 复用这份就绪的 WebView，只剩抓图那几百毫秒。预热窗口按 keep-alive 时长回收：
+/// 一直不用的话内存到点回落，用了就走正常复用循环。
+pub fn precreate_screenshot_window() {
+    #[cfg(not(target_os = "macos"))]
+    {
+        // 立即销毁模式下用户明确不要常驻 WebView，预热会建了又立刻被回收，跳过
+        if keep_alive_mode() == KeepAliveMode::Immediate {
+            return;
+        }
+        let (window, _) = build_window("screenshot", "Screenshot", None);
+        // 回收时长/模式跟随「关闭窗口后」配置（window_keep_alive_mode / _timeout）：
+        // timeout 模式闲置到点回收，forever 模式常驻，immediate 模式上面已跳过
+        hide_and_schedule_reclaim(&window);
+    }
+}
+
+/// 截图窗口当前挂着的 success 监听。复用后同一个窗口可能残留上一次未触发的监听，
+/// 不摘掉的话下次 success 会同时命中新旧多个回调，错开识别/截图翻译两条路径。
+static SCREENSHOT_SUCCESS_LISTENER: Lazy<Mutex<Option<tauri::EventId>>> =
+    Lazy::new(|| Mutex::new(None));
 
 /// 框选截图，成功后调用 `on_captured`。识别和截图翻译只差这个回调。
 ///
@@ -778,10 +813,16 @@ fn capture_screen_then(on_captured: fn()) {
     {
         let window = screenshot_window();
         let window_ = window.clone();
-        window.listen("success", move |event| {
+        // 复用后窗口可能残留上次未触发的监听，先摘掉再挂新的，避免 success 命中旧回调
+        if let Some(prev) = SCREENSHOT_SUCCESS_LISTENER.lock().unwrap().take() {
+            let _ = window.unlisten(prev);
+        }
+        let id = window.listen("success", move |event| {
+            *SCREENSHOT_SUCCESS_LISTENER.lock().unwrap() = None;
             on_captured();
             window_.unlisten(event.id())
         });
+        *SCREENSHOT_SUCCESS_LISTENER.lock().unwrap() = Some(id);
     }
 }
 

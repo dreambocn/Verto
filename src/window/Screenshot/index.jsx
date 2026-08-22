@@ -1,7 +1,8 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { appCacheDir, join } from '@tauri-apps/api/path';
 import { currentMonitor } from '@tauri-apps/api/window';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { emit } from '@tauri-apps/api/event';
 import { warn } from '@tauri-apps/plugin-log';
@@ -19,7 +20,12 @@ export default function Screenshot() {
 
     const imgRef = useRef();
 
-    useEffect(() => {
+    // 取图 + 显示。窗口复用后（Rust 侧 emit new_screenshot）会再次调用；
+    // 每次先重置框选状态与旧图，避免残留上一次的选区/截图。
+    const startCapture = useCallback(() => {
+        setIsDown(false);
+        setIsMoved(false);
+        setImgurl('');
         // 截图文件的路径是常量，跟截在哪块屏、截得多慢都没关系。原来把它串在
         // screenshot() 之后，等于在最慢的那步（整屏抓图 + PNG 编码）后面又多压了
         // 两次 IPC 往返 —— 而遮罩层的显示挂在 <img> 的 onLoad 上，这两次往返
@@ -28,9 +34,23 @@ export default function Screenshot() {
         currentMonitor()
             .then((monitor) => screenshot(monitor.position.x, monitor.position.y))
             .then(() => filePathReady)
-            .then((filePath) => setImgurl(convertFileSrc(filePath)))
+            // 文件路径不变时 asset 协议 URL 相同，复用窗口里 img 的 src 不变就不会重载、
+            // onLoad 不触发、窗口停在旧截图。加 ?v= 击穿缓存并强制换 src。
+            .then((filePath) => setImgurl(convertFileSrc(filePath) + '?v=' + Date.now()))
             .catch((e) => console.error('screenshot failed:', e));
     }, []);
+
+    useEffect(() => {
+        // 挂载即告知 Rust 前端已就绪，取图由 Rust 按需触发（new_screenshot）。
+        // 不再在挂载时自取图：启动预热窗口挂载时会误截一张没人看的图并弹出全屏遮罩。
+        emit('screenshot_ready');
+        const unlisten = listen('new_screenshot', () => startCapture());
+        return () => {
+            unlisten.then((f) => {
+                f();
+            });
+        };
+    }, [startCapture]);
 
     return (
         <>

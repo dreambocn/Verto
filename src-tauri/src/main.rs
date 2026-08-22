@@ -145,6 +145,8 @@ fn main() {
             }
             // Create Tray（按实际配置一次建成，见 tray::create_tray）
             create_tray(app.handle())?;
+            // 预热截图窗口，省掉首次 OCR 的 WebView 冷启动（macOS 走 screencapture 无此窗口）
+            window::precreate_screenshot_window();
             match get("proxy_enable") {
                 Some(v) => {
                     if v.as_bool().unwrap() && get("proxy_host").map_or(false, |host| !host.as_str().unwrap().is_empty()) {

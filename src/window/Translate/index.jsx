@@ -20,6 +20,7 @@ const appWindow = getCurrentWebviewWindow()
 
 let resizeTimeout = null;
 let moveTimeout = null;
+let unlisten = null;
 
 // 失焦关窗的机制收敛在 utils/close_on_blur.js，识别窗共用同一份
 const { arm: armCloseOnBlur, disarm: unlistenBlur } = createCloseOnBlur({ delay: 100, log: true });

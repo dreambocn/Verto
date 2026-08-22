@@ -13,6 +13,10 @@ export default defineConfig(async () => ({
     server: {
         port: 1420,
         strictPort: true,
+        // 忽略 Rust 构建输出目录，避免监听被锁定的 verto.exe 触发 EBUSY 崩溃
+        watch: {
+            ignored: ['**/src-tauri/target/**'],
+        },
     },
     // to make use of `TAURI_DEBUG` and other env variables
     // https://tauri.studio/v1/api/config#buildconfig.beforedevcommand
