@@ -71,11 +71,17 @@ async function getSignature(url) {
         method: 'GET',
         headers: { 'Content-Type': 'application/octet-stream' },
     });
-    if (response.ok) {
-        return response.text();
-    } else {
-        return '';
+    // 拿不到签名必须炸掉整个发布：原来返回空串会让清单照常发出去，客户端拉到的是
+    // 一份签名为空的条目，报的是签名校验失败，比发布阶段直接失败难查得多。
+    // 这条同时兜住 version 取空的情况 —— URL 里带 undefined 必然 404，会在这里被拦下。
+    if (!response.ok) {
+        throw new Error(`signature fetch failed (${response.status}): ${url}`);
     }
+    return response.text();
 }
 
-resolveUpdater().catch(console.error);
+resolveUpdater().catch((e) => {
+    // 不设退出码的话脚本抛错后 job 依旧是绿的，会把上一步遗留或不完整的清单发出去
+    console.error(e);
+    process.exitCode = 1;
+});
