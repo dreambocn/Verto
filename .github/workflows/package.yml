@@ -166,20 +166,31 @@ jobs:
             - name: Code Format
               run: pnpm prettier --write .
             - name: Build and Package
+              # secrets 一律走 env 注入，不要插值进脚本正文：证书 / 密码里含引号或 $
+              # 会改变脚本本身的结构。
+              env:
+                  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+                  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+                  APPLE_SIGNING_IDENTITY_IN: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+                  APPLE_CERTIFICATE_IN: ${{ secrets.APPLE_CERTIFICATE }}
+                  APPLE_CERTIFICATE_PASSWORD_IN: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+                  APPLE_TEAM_ID_IN: ${{ secrets.APPLE_TEAM_ID }}
+                  APPLE_API_ISSUER_IN: ${{ secrets.APPLE_API_ISSUER }}
+                  APPLE_API_KEY_IN: ${{ secrets.APPLE_API_KEY }}
+                  APPLE_ID_IN: ${{ secrets.APPLE_ID }}
+                  APPLE_PASSWORD_IN: ${{ secrets.APPLE_PASSWORD }}
               run: |
-                  export TAURI_SIGNING_PRIVATE_KEY="${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
-                  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
                   # 未配置 Apple 签名 secrets 时跳过代码签名（构建未签名产物，可安装但需绕过 Gatekeeper）；
                   # 配置后自动恢复签名 + 公证。直接导出空字符串会让 tauri 误以为要签名，security import 空证书必失败。
-                  if [ -n "${{ secrets.APPLE_CERTIFICATE }}" ]; then
-                      export APPLE_SIGNING_IDENTITY="${{ secrets.APPLE_SIGNING_IDENTITY }}"
-                      export APPLE_CERTIFICATE="${{ secrets.APPLE_CERTIFICATE }}"
-                      export APPLE_CERTIFICATE_PASSWORD="${{ secrets.APPLE_CERTIFICATE_PASSWORD }}"
-                      export APPLE_TEAM_ID="${{ secrets.APPLE_TEAM_ID }}"
-                      export APPLE_API_ISSUER="${{ secrets.APPLE_API_ISSUER }}"
-                      export APPLE_API_KEY="${{ secrets.APPLE_API_KEY }}"
-                      export APPLE_ID="${{ secrets.APPLE_ID }}"
-                      export APPLE_PASSWORD="${{ secrets.APPLE_PASSWORD }}"
+                  if [ -n "$APPLE_CERTIFICATE_IN" ]; then
+                      export APPLE_SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY_IN"
+                      export APPLE_CERTIFICATE="$APPLE_CERTIFICATE_IN"
+                      export APPLE_CERTIFICATE_PASSWORD="$APPLE_CERTIFICATE_PASSWORD_IN"
+                      export APPLE_TEAM_ID="$APPLE_TEAM_ID_IN"
+                      export APPLE_API_ISSUER="$APPLE_API_ISSUER_IN"
+                      export APPLE_API_KEY="$APPLE_API_KEY_IN"
+                      export APPLE_ID="$APPLE_ID_IN"
+                      export APPLE_PASSWORD="$APPLE_PASSWORD_IN"
                   fi
                   pnpm tauri build --target ${{ matrix.target }}
                   sudo chmod +x src-tauri/resources/*
@@ -349,30 +360,20 @@ jobs:
 
     build-for-linux:
         needs: change-version
+        # 每个 target 都在同架构 runner 上原生构建。交叉编译（dpkg --add-architecture）
+        # 这条路在 Debian bookworm 上走不通：libwebkit2gtk-4.1-dev 等关键 -dev 包是
+        # Multi-Arch: none，apt 拒绝安装外来架构版本，详见 entrypoint.sh 的说明。
+        # i686 / armv7 没有对应的原生 runner，已从发布矩阵中移除。
         strategy:
             fail-fast: false
             matrix:
-                platform: [ubuntu-latest]
-                target:
-                    [
-                        x86_64-unknown-linux-gnu,
-                        i686-unknown-linux-gnu,
-                        aarch64-unknown-linux-gnu,
-                        armv7-unknown-linux-gnueabihf,
-                    ]
                 include:
-                    - os: ubuntu-latest
+                    - platform: ubuntu-latest
                       target: x86_64-unknown-linux-gnu
                       toolchain: stable-x86_64-unknown-linux-gnu
-                    - os: ubuntu-latest
-                      target: i686-unknown-linux-gnu
-                      toolchain: stable-i686-unknown-linux-gnu
-                    - os: ubuntu-latest
+                    - platform: ubuntu-24.04-arm
                       target: aarch64-unknown-linux-gnu
                       toolchain: stable-aarch64-unknown-linux-gnu
-                    - os: ubuntu-latest
-                      target: armv7-unknown-linux-gnueabihf
-                      toolchain: stable-armv7-unknown-linux-gnueabihf
         runs-on: ${{ matrix.platform }}
         steps:
             - uses: actions/download-artifact@v4

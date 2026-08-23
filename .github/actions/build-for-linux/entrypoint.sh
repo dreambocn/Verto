@@ -1,46 +1,47 @@
 #!/bin/bash
+# apt 失败必须立刻终止：早先没有 set -e，apt 装不上依赖也照样往下跑，最后在
+# pkg-config 处报「找不到 gdk-3.0」，把真正的报错埋在两分钟前的日志里。
+set -euo pipefail
 
-# 宿主端（x64）只负责跑前端构建，与交叉编译的 target 无关，故各 target 统一用 linux-x64
+# 只做同架构原生构建。Debian 里 libwebkit2gtk-4.1-dev / libayatana-appindicator3-dev /
+# libxdo-dev / patchelf 都是 Multi-Arch: none，apt 按规矩就装不了外来架构的版本；
+# 而 libgtk-3-dev 一线的 gobject-introspection 又依赖 Arch: all 的 python3-mako /
+# python3-markdown，同样无法为外来架构满足。所以 dpkg --add-architecture 那条交叉
+# 编译路线在 bookworm 上根本走不通，aarch64 改由 arm64 runner 原生构建（见 package.yml）。
+case "$INPUT_TARGET" in
+    x86_64-unknown-linux-gnu)
+        HOST_ARCH=x86_64
+        NODE_ARCH=x64
+        ;;
+    aarch64-unknown-linux-gnu)
+        HOST_ARCH=aarch64
+        NODE_ARCH=arm64
+        ;;
+    *)
+        echo "Unsupported target: $INPUT_TARGET" >&2
+        exit 1
+        ;;
+esac
+
+if [ "$(uname -m)" != "$HOST_ARCH" ]; then
+    echo "Target $INPUT_TARGET needs a $HOST_ARCH runner, but this one is $(uname -m)" >&2
+    exit 1
+fi
+
 NODE_VERSION=v24.18.0
-wget https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz
-tar -Jxvf ./node-${NODE_VERSION}-linux-x64.tar.xz
-export PATH=$(pwd)/node-${NODE_VERSION}-linux-x64/bin:$PATH
+wget "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+tar -Jxvf "./node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+export PATH=$(pwd)/node-${NODE_VERSION}-linux-${NODE_ARCH}/bin:$PATH
 npm install pnpm@10.34.5 -g
 
 rustup target add "$INPUT_TARGET"
 rustup toolchain install --force-non-host "$INPUT_TOOLCHAIN"
 
-if [ "$INPUT_TARGET" = "x86_64-unknown-linux-gnu" ]; then
-    apt-get update
-    apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3
-elif [ "$INPUT_TARGET" = "i686-unknown-linux-gnu" ]; then
-    dpkg --add-architecture i386
-    apt-get update
-    apt-get install -y libstdc++6:i386 libgdk-pixbuf2.0-dev:i386 libatomic1:i386 gcc-multilib g++-multilib libwebkit2gtk-4.1-dev:i386 libssl-dev:i386 libgtk-3-dev:i386 librsvg2-dev:i386 patchelf:i386 libxdo-dev:i386 libxcb1:i386 libxrandr2:i386 libdbus-1-3:i386 libayatana-appindicator3-dev:i386
-    export PKG_CONFIG_PATH=/usr/lib/i386-linux-gnu/pkgconfig/:$PKG_CONFIG_PATH
-    export PKG_CONFIG_SYSROOT_DIR=/
-elif [ "$INPUT_TARGET" = "aarch64-unknown-linux-gnu" ]; then
-    dpkg --add-architecture arm64
-    apt-get update
-    apt-get install -y libncurses6:arm64 libtinfo6:arm64 linux-libc-dev:arm64 libncursesw6:arm64 libcups2:arm64
-    apt-get install -y --no-install-recommends g++-aarch64-linux-gnu libc6-dev-arm64-cross libssl-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libgtk-3-dev:arm64 patchelf:arm64 librsvg2-dev:arm64 libxdo-dev:arm64 libxcb1:arm64 libxrandr2:arm64 libdbus-1-3:arm64 libayatana-appindicator3-dev:arm64
-    export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-    export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
-    export CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++
-    export PKG_CONFIG_PATH=/usr/lib/aarch64-linux-gnu/pkgconfig
-    export PKG_CONFIG_ALLOW_CROSS=1
-elif [ "$INPUT_TARGET" = "armv7-unknown-linux-gnueabihf" ]; then
-    dpkg --add-architecture armhf
-    apt-get update
-    apt-get install -y libncurses6:armhf libtinfo6:armhf linux-libc-dev:armhf libncursesw6:armhf libcups2:armhf
-    apt-get install -y --no-install-recommends g++-arm-linux-gnueabihf libc6-dev-armhf-cross libssl-dev:armhf libwebkit2gtk-4.1-dev:armhf libgtk-3-dev:armhf patchelf:armhf librsvg2-dev:armhf libxdo-dev:armhf libxcb1:armhf libxrandr2:armhf libdbus-1-3:armhf libayatana-appindicator3-dev:armhf
-    export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc
-    export CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc
-    export CXX_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-g++
-    export PKG_CONFIG_PATH=/usr/lib/arm-linux-gnueabihf/pkgconfig
-    export PKG_CONFIG_ALLOW_CROSS=1
-else
-    echo "Unknown target: $INPUT_TARGET" && exit 1
-fi
+apt-get update
+# xcap 在 Linux 上依赖 pipewire 与 gbm（见 Cargo.lock 的 pipewire / gbm-sys），
+# 少了这两个 -dev 包会在 libspa-sys 的 build script 处失败
+apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+    librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3 \
+    libpipewire-0.3-dev libgbm-dev
 
 bash .github/actions/build.sh
