@@ -359,15 +359,17 @@ fn current_mouse_position() -> (i32, i32) {
 /// 在鼠标所在显示器上居中的初始几何（全程 points）。
 fn centered_geometry(size: (f64, f64)) -> InitialGeometry {
     let mouse = current_mouse_position();
-    let monitor = get_current_monitor(mouse.0, mouse.1);
-    let (left, top, right, bottom) = monitor_logical_bounds(&monitor);
-    InitialGeometry {
-        position: (
-            left + (right - left - size.0) / 2.0,
-            top + (bottom - top - size.1) / 2.0,
-        ),
-        size,
-    }
+    let position = match get_current_monitor(mouse.0, mouse.1) {
+        Some(monitor) => {
+            let (left, top, right, bottom) = monitor_logical_bounds(&monitor);
+            (
+                left + (right - left - size.0) / 2.0,
+                top + (bottom - top - size.1) / 2.0,
+            )
+        }
+        None => (0.0, 0.0),
+    };
+    InitialGeometry { position, size }
 }
 
 /// 鼠标在翻译窗口内的落点（逻辑像素，相对窗口左上角）。
@@ -406,19 +408,33 @@ fn focus_if_visible(window: &WebviewWindow, state: WindowState) {
 //
 // Tauri v2 的 AppHandle 直接提供 monitor 查询（v1 时代只能挂在 Window 上，
 // 因此曾靠一个常驻的空白 daemon 窗口来查询），无需任何窗口实例。
-fn get_current_monitor(x: i32, y: i32) -> Monitor {
+fn get_current_monitor(x: i32, y: i32) -> Option<Monitor> {
     info!("Mouse position: {}, {}", x, y);
     let app_handle = APP.get().unwrap();
 
     match app_handle.monitor_from_point(x as f64, y as f64) {
         Ok(Some(m)) => {
             info!("Current Monitor: {:?}", m);
-            m
+            Some(m)
         }
         _ => {
             warn!("Current Monitor not found, using primary monitor");
-            app_handle.primary_monitor().unwrap().unwrap()
+            // 无头会话、部分 Wayland 环境下一块显示器都查不到。启动时预热截图窗口
+            // 就会走到这里，unwrap 会让整个应用起不来，所以退化成 None 由调用方兜底。
+            app_handle.primary_monitor().ok().flatten()
         }
+    }
+}
+
+/// 鼠标所在显示器的左上角（逻辑像素）。查不到显示器时退到原点。
+fn current_monitor_origin() -> (f64, f64) {
+    let mouse = current_mouse_position();
+    match get_current_monitor(mouse.0, mouse.1) {
+        Some(monitor) => {
+            let (left, top, _, _) = monitor_logical_bounds(&monitor);
+            (left, top)
+        }
+        None => (0.0, 0.0),
     }
 }
 
@@ -450,10 +466,7 @@ fn build_window(
                 None => {
                     // 只有没给初始几何的窗口（截图窗）才需要现查显示器：落到鼠标
                     // 所在屏的左上角，由调用方随后自己摆放。
-                    let mouse = current_mouse_position();
-                    let monitor = get_current_monitor(mouse.0, mouse.1);
-                    let (left, top, _, _) = monitor_logical_bounds(&monitor);
-                    ((left, top), None)
+                    (current_monitor_origin(), None)
                 }
             };
 
@@ -565,7 +578,7 @@ fn translate_window_size() -> (f64, f64) {
 /// 屏幕边缘放不下时整体平移回屏内，而不是翻到鼠标另一侧 —— 翻转会让锚点彻底失效，
 /// 平移只是让落点偏离一些。
 fn translate_window_position(
-    monitor: &Monitor,
+    monitor: Option<&Monitor>,
     mouse: (i32, i32),
     size: (f64, f64),
 ) -> (f64, f64) {
@@ -580,6 +593,13 @@ fn translate_window_position(
         return (x, y);
     }
 
+    // 一块显示器都查不到时没有可夹的边界，锚点直接对到鼠标上
+    let Some(monitor) = monitor else {
+        return (
+            mouse.0 as f64 - CURSOR_ANCHOR.0,
+            mouse.1 as f64 - CURSOR_ANCHOR.1,
+        );
+    };
     let (left, top, right, bottom) = monitor_logical_bounds(monitor);
 
     // 把锚点对到鼠标上，再整体夹回屏幕内。窗口比屏幕还大时 max(left/top) 兜住下界，
@@ -597,7 +617,7 @@ fn translate_window() -> (WebviewWindow, WindowState) {
     // window.current_monitor()：窗口还没建出来，而且复用的窗口可能还停在别的屏上。
     let monitor = get_current_monitor(mouse.0, mouse.1);
     let size = translate_window_size();
-    let position = translate_window_position(&monitor, mouse, size);
+    let position = translate_window_position(monitor.as_ref(), mouse, size);
 
     let (window, state) = build_window(
         "translate",
@@ -729,27 +749,71 @@ pub fn recognize_window() {
     emit_or_warn(&window, "new_image", "");
 }
 
+/// 截图窗口的前端是否已挂载并发出就绪信号。
+///
+/// 「窗口存在」不等于「前端能收事件」：启动预热建出来的窗口一直是隐藏的，WebView
+/// 加载实测约 2 秒，这段时间内 emit new_screenshot 会因为 listener 还没挂上而丢掉，
+/// 表现为按了 OCR 热键没有任何反应，要再按一次。
+#[cfg(not(target_os = "macos"))]
+static SCREENSHOT_READY: AtomicBool = AtomicBool::new(false);
+
+/// 前端就绪之前收到的取图请求，就绪后补发。
+#[cfg(not(target_os = "macos"))]
+static SCREENSHOT_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// 建（或复用）截图窗口。新建时重置就绪标记，并挂上就绪监听负责补发取图请求。
+#[cfg(not(target_os = "macos"))]
+fn build_screenshot_window() -> (WebviewWindow, WindowState) {
+    let (window, state) = build_window("screenshot", "Screenshot", None);
+    if state == WindowState::Created {
+        SCREENSHOT_READY.store(false, Ordering::SeqCst);
+        // 上一个窗口被回收时可能留下没兑现的取图请求；不清掉的话新窗口一就绪就会
+        // 无缘无故弹出全屏遮罩。请求是在本函数返回之后才登记的，这里清是安全的。
+        SCREENSHOT_PENDING.store(false, Ordering::SeqCst);
+        // 只按 label 回查窗口，不捕获窗口本身，理由见 build_window 里的同类说明
+        window.once("screenshot_ready", |_| {
+            SCREENSHOT_READY.store(true, Ordering::SeqCst);
+            if SCREENSHOT_PENDING.swap(false, Ordering::SeqCst) {
+                if let Some(w) = APP.get().and_then(|app| app.get_webview_window("screenshot")) {
+                    let _ = w.emit("new_screenshot", ());
+                }
+            }
+        });
+    }
+    (window, state)
+}
+
+/// 通知截图窗口重新取图。前端还没就绪就先记下，等 screenshot_ready 到了再补发。
+#[cfg(not(target_os = "macos"))]
+fn request_new_screenshot(window: &WebviewWindow) {
+    if SCREENSHOT_READY.load(Ordering::SeqCst) {
+        let _ = window.emit("new_screenshot", ());
+    } else {
+        SCREENSHOT_PENDING.store(true, Ordering::SeqCst);
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 fn screenshot_window() -> WebviewWindow {
     // 截图窗口随后要 set_fullscreen，初始几何交给默认值即可
-    let (window, state) = build_window("screenshot", "Screenshot", None);
+    let (window, state) = build_screenshot_window();
     focus_if_visible(&window, state);
 
     window.set_skip_taskbar(true).unwrap();
+    // 复用的窗口还全屏停在上一次那块屏上，而 set_fullscreen(true) 对已经全屏的窗口
+    // 是空操作 —— 多屏下遮罩和抓图都会落回上次那块屏。先退出全屏挪到鼠标所在屏。
+    if state != WindowState::Created {
+        let (left, top) = current_monitor_origin();
+        let _ = window.set_fullscreen(false);
+        let _ = window.set_position(tauri::LogicalPosition::new(left, top));
+    }
     // 函数本身已是 cfg(not(macos))，这里不必也不能再按平台分叉
     window.set_fullscreen(true).unwrap();
 
     window.set_always_on_top(true).unwrap();
-    if state == WindowState::Restored {
-        // 复用了隐藏中的截图窗口（含启动时预热的那份）：前端已就绪，直接触发取图
-        let _ = window.emit("new_screenshot", ());
-    } else {
-        // 新建窗口：等前端挂载并发出就绪信号再取图，避免事件在 listener 挂上前丢失
-        let w = window.clone();
-        window.once("screenshot_ready", move |_| {
-            let _ = w.emit("new_screenshot", ());
-        });
-    }
+    // 三种状态都要重新取图：Visible（遮罩还在屏幕上时又按了另一个 OCR 热键）不重取
+    // 就会拿上一张旧截图去框选。
+    request_new_screenshot(&window);
     window
 }
 
@@ -766,7 +830,9 @@ pub fn precreate_screenshot_window() {
         if keep_alive_mode() == KeepAliveMode::Immediate {
             return;
         }
-        let (window, _) = build_window("screenshot", "Screenshot", None);
+        // 走 build_screenshot_window 而不是裸 build_window：预热窗口同样要挂就绪
+        // 监听，否则首次 OCR 的取图事件会在前端挂载前发出去而丢掉。
+        let (window, _) = build_screenshot_window();
         // 回收时长/模式跟随「关闭窗口后」配置（window_keep_alive_mode / _timeout）：
         // timeout 模式闲置到点回收，forever 模式常驻，immediate 模式上面已跳过
         hide_and_schedule_reclaim(&window);
@@ -818,8 +884,10 @@ fn capture_screen_then(on_captured: fn()) {
         if let Some(prev) = SCREENSHOT_SUCCESS_LISTENER.lock().unwrap().take() {
             let _ = window.unlisten(prev);
         }
+        // 回调里不回写静态：并发触发时会把后一次注册的 id 抹成 None，导致下次
+        // take() 摘不到监听而两个回调同时活着。摘旧监听由上面的 take() 负责，
+        // 对已自摘的 id 再 unlisten 一次是空操作。
         let id = window.listen("success", move |event| {
-            *SCREENSHOT_SUCCESS_LISTENER.lock().unwrap() = None;
             on_captured();
             window_.unlisten(event.id())
         });

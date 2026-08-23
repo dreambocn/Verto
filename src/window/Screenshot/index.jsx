@@ -41,14 +41,24 @@ export default function Screenshot() {
     }, []);
 
     useEffect(() => {
-        // 挂载即告知 Rust 前端已就绪，取图由 Rust 按需触发（new_screenshot）。
-        // 不再在挂载时自取图：启动预热窗口挂载时会误截一张没人看的图并弹出全屏遮罩。
-        emit('screenshot_ready');
-        const unlisten = listen('new_screenshot', () => startCapture());
-        return () => {
-            unlisten.then((f) => {
+        let unlisten = null;
+        let cancelled = false;
+        // 必须先挂上 new_screenshot 再报就绪：两者各是一次异步 IPC 往返，先报就绪
+        // 的话 Rust 收到信号立刻回发 new_screenshot，可能赶在 listener 挂上之前，
+        // 事件丢掉就表现为遮罩不出来。
+        // 取图一律由 Rust 按需触发，不在挂载时自取图：启动预热窗口挂载时会误截一张
+        // 没人看的图并弹出全屏遮罩。
+        listen('new_screenshot', () => startCapture()).then((f) => {
+            if (cancelled) {
                 f();
-            });
+                return;
+            }
+            unlisten = f;
+            emit('screenshot_ready');
+        });
+        return () => {
+            cancelled = true;
+            if (unlisten) unlisten();
         };
     }, [startCapture]);
 
