@@ -56,6 +56,10 @@ export default function App() {
         if (appTheme === null) return;
         // 和 main.jsx 首帧那次走同一个 resolveTheme，避免两处各算一遍导致闪色
         setTheme(resolveTheme(appTheme));
+        // 窗口层也得跟着换：macOS 的毛玻璃材质跟的是窗口 NSAppearance、Windows 的 Mica
+        // 分深浅两套，只改 CSS 的话切完主题材质还停在上一套（见 window.rs 的
+        // app_window_theme）。'system' 传 null，交回系统
+        void appWindow.setTheme(appTheme === 'system' ? null : appTheme);
         if (appTheme !== 'system') return;
         try {
             const media = window.matchMedia('(prefers-color-scheme: dark)');

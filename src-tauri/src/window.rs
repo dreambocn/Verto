@@ -325,6 +325,22 @@ fn theme_background_color() -> tauri::utils::config::Color {
     }
 }
 
+/// 应用主题在窗口层的对应值；`"system"` 或没设过时给 None，交回系统决定。
+///
+/// 必须把它告诉窗口，而不是只改前端的 CSS class：macOS 的 NSVisualEffectView 跟的是窗口
+/// NSAppearance，Windows 的 Mica 也分深浅两套。只改 CSS 的话，系统深色 + 应用浅色会得到
+/// 一块深色毛玻璃垫在浅色 UI 下面，侧栏发灰，和右侧不透明的面板对不上。
+fn app_window_theme() -> Option<tauri::Theme> {
+    match get("app_theme")
+        .as_ref()
+        .and_then(serde_json::Value::as_str)
+    {
+        Some("dark") => Some(tauri::Theme::Dark),
+        Some("light") => Some(tauri::Theme::Light),
+        _ => None,
+    }
+}
+
 /// 用户是否开着"透明效果"。缺省开启，与前端 useConfig('transparent', true) 对齐。
 #[cfg(any(target_os = "macos", windows))]
 fn transparent_effect_enabled() -> bool {
@@ -372,7 +388,12 @@ fn apply_window_effects(window: &WebviewWindow, label: &str) {
 
             #[cfg(windows)]
             if enabled {
-                if window_vibrancy::apply_mica(&target, None).is_err() {
+                let dark = match app_window_theme() {
+                    Some(tauri::Theme::Dark) => Some(true),
+                    Some(tauri::Theme::Light) => Some(false),
+                    _ => None,
+                };
+                if window_vibrancy::apply_mica(&target, dark).is_err() {
                     if let Err(e) = window_vibrancy::apply_acrylic(&target, None) {
                         warn!("Failed to apply acrylic to {label}: {e}");
                     }
@@ -547,7 +568,8 @@ fn build_window(
             // 在内容加载前先闪一下。异常兜底见下方 schedule_show_fallback，前端崩溃时
             // 也能让窗口出来。不聚焦的理由见 focus_if_visible。
             .visible(false)
-            .focused(false);
+            .focused(false)
+            .theme(app_window_theme());
 
             if let Some((w, h)) = size {
                 builder = builder.inner_size(w, h);
