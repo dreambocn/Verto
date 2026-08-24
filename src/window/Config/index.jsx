@@ -26,9 +26,10 @@ export default function ConfigWindow() {
 
 function Config() {
     const [transparent] = useConfig('transparent', true);
-    // 有系统毛玻璃的平台可以更透，让模糊层透上来；Linux 拿不到模糊，透多了就是桌面
-    // 直接映在文字后面，维持原来的 90%
-    const sidebarTransparency = hasWindowBlur() ? 'bg-background/75' : 'bg-background/90';
+    // 有系统毛玻璃的平台要透到能看见模糊层为止：深色主题下 #202020 盖到 75% 就几乎全灰，
+    // 实测 40% 才既透得出背景色又不压文字。Linux 拿不到系统模糊，透多了就是桌面直接映在
+    // 文字后面，维持原来的 90%
+    const sidebarTransparency = hasWindowBlur() ? 'bg-background/40' : 'bg-background/90';
     const [migrationOpen, setMigrationOpen] = useState(false);
     const [migrationDetection, setMigrationDetection] = useState(null);
     const { t } = useTranslation();
