@@ -217,6 +217,18 @@ fn emit_or_warn<S: serde::Serialize + Clone>(window: &WebviewWindow, event: &str
     }
 }
 
+/// 窗口 setter 失败只记日志。
+///
+/// 与 emit_or_warn 同一个原则。这些 setter 的调用方包括全局热键回调、托盘回调和
+/// HTTP server 线程；窗口句柄可能在空闲回收与唤起之间失效，而 set_fullscreen /
+/// set_always_on_top / set_skip_taskbar 在 Linux 上走的是 X11 hint，Wayland 下有
+/// 真实的失败可能。少一次几何调整可以接受，打挂发起线程不行。
+fn set_or_warn(window: &WebviewWindow, what: &str, result: tauri::Result<()>) {
+    if let Err(err) = result {
+        warn!("Failed to {} on {}: {}", what, window.label(), err);
+    }
+}
+
 /// 该窗口是否被配置成「翻译/识别完成后不显示窗口」。这类窗口是前端主动 hide 的，
 /// 不能被兜底逻辑弹出来。
 fn window_hidden_by_config(label: &str) -> bool {
@@ -635,9 +647,11 @@ fn build_window(
 
 pub fn config_window() {
     let (window, state) = build_window("config", "Config", Some(centered_geometry((800.0, 600.0))));
-    window
-        .set_min_size(Some(tauri::LogicalSize::new(800, 400)))
-        .unwrap();
+    set_or_warn(
+        &window,
+        "set_min_size",
+        window.set_min_size(Some(tauri::LogicalSize::new(800, 400))),
+    );
     // 新建的窗口已按 centered_geometry 建到位，不必再算一次；复用已有窗口才需要归位
     if state != WindowState::Created {
         let _ = window.center();
@@ -723,7 +737,7 @@ fn translate_window() -> (WebviewWindow, WindowState) {
     if state == WindowState::Visible {
         return (window, state);
     }
-    window.set_skip_taskbar(true).unwrap();
+    set_or_warn(&window, "set_skip_taskbar", window.set_skip_taskbar(true));
     // 复用的隐藏窗口还停在上次的位置和尺寸，得摆到本次算出的几何上；
     // 新建的窗口已经建到位，不必再动。
     if state == WindowState::Restored {
@@ -742,6 +756,13 @@ fn translate_window() -> (WebviewWindow, WindowState) {
 // 后者更糟——多个交互式截图共用同一个输出文件，而"文件是否存在"正是判断截图成功的依据。
 
 static SELECTION_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+/// 取词是否在途。剪贴板监听据此跳过一轮 —— 三端的取词兜底路径都会短暂改写剪贴板
+/// 再复原（macOS 的 osascript、Windows 的模拟 Ctrl+C、Linux 的 xdotool），500ms 的
+/// 轮询有可能采到中间态，把刚选中的文本再翻译一遍。见 clipboard.rs。
+pub fn selection_in_flight() -> bool {
+    SELECTION_IN_FLIGHT.load(Ordering::SeqCst)
+}
 #[cfg(target_os = "macos")]
 static CAPTURE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
@@ -761,6 +782,112 @@ fn spawn_once(flag: &'static AtomicBool, task: impl FnOnce() + Send + 'static) {
         }
         let _guard = Guard(flag);
         task();
+    });
+}
+
+/// 取选中文本。
+///
+/// selection crate 三端能力并不对等：macOS 是 AX 属性 → osascript 发 Cmd+C 两级，
+/// Windows 是 UIAutomation TextPattern → 模拟 Ctrl+C 两级，而 Linux 只读 X11 PRIMARY /
+/// Wayland primary-selection，这一条路走不通就返回空串。不导出主选区的应用
+/// （Chromium / Electron 系、部分 GTK4 与 Qt 应用）在 Linux 上因此永远取不到文本，
+/// 而调用方只会收到一个空串 —— 用户看到的是翻译窗弹出来但完全空白，没有任何提示。
+fn selection_text() -> String {
+    let text = selection::get_text();
+    if text.trim().is_empty() {
+        return selection_fallback();
+    }
+    text
+}
+
+/// macOS / Windows 的第二级兜底在 selection crate 内部就做完了，这里没有可加的东西；
+/// 取到空串就是「用户确实没选中任何东西」。
+#[cfg(not(target_os = "linux"))]
+fn selection_fallback() -> String {
+    String::new()
+}
+
+/// Linux 的第二级兜底：用 xdotool 发一次 Ctrl+C，从剪贴板取，取完复原剪贴板。
+///
+/// 只在 X11 / XWayland 下有效 —— xdotool 是 X11 工具，纯 Wayland 合成器下发不出按键，
+/// 那种环境仍然取不到文本，退回空串（外部调用方案见 README 的 Wayland 章节）。
+/// xdotool 未安装时给一次性提示，不静默失败。
+#[cfg(target_os = "linux")]
+fn selection_fallback() -> String {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+
+    // Ctrl+C 是异步的：目标应用要自己把数据放上剪贴板，这里只能轮询等。
+    const POLL: std::time::Duration = std::time::Duration::from_millis(50);
+    const POLL_TIMES: usize = 12;
+
+    let Some(app_handle) = APP.get() else {
+        return String::new();
+    };
+    let clipboard = app_handle.clipboard();
+    let saved = clipboard.read_text().ok();
+
+    match std::process::Command::new("xdotool")
+        .args(["key", "--clearmodifiers", "ctrl+c"])
+        .status()
+    {
+        Ok(status) if status.success() => {}
+        Ok(status) => {
+            warn!("xdotool exited with {status}; selection fallback unavailable");
+            return String::new();
+        }
+        Err(err) => {
+            warn!("Cannot run xdotool ({err}); selection fallback unavailable");
+            notify_selection_fallback_missing(app_handle);
+            return String::new();
+        }
+    }
+
+    let mut picked = String::new();
+    for _ in 0..POLL_TIMES {
+        std::thread::sleep(POLL);
+        if let Ok(current) = clipboard.read_text() {
+            if !current.trim().is_empty() && Some(&current) != saved.as_ref() {
+                picked = current;
+                break;
+            }
+        }
+    }
+
+    // 取词不该顺手改掉用户的剪贴板 —— macOS / Windows 的兜底路径在 selection crate
+    // 里也是读旧值、发按键、再写回。saved 为 None（剪贴板本来是空的或读不出来）时
+    // 没有可复原的内容，复制来的文本会留在剪贴板上。
+    if let Some(saved) = saved {
+        if let Err(err) = clipboard.write_text(saved) {
+            warn!("Failed to restore clipboard after selection fallback: {err}");
+        }
+    }
+    if picked.trim().is_empty() {
+        warn!("Selection fallback via xdotool got nothing");
+    }
+    picked
+}
+
+/// xdotool 缺失只提示一次。整个进程生命周期内一次，避免用户每次空按热键都被打扰；
+/// 文案在「确实没选中东西」的情况下读起来也不算错。
+#[cfg(target_os = "linux")]
+fn notify_selection_fallback_missing(app_handle: &tauri::AppHandle) {
+    use tauri_plugin_notification::NotificationExt;
+
+    static NOTIFIED: std::sync::Once = std::sync::Once::new();
+    NOTIFIED.call_once(|| {
+        if let Err(err) = app_handle
+            .notification()
+            .builder()
+            .title("Selection translate got no text")
+            .body(
+                "If you did have text selected, install xdotool: Verto can then fall back to \
+                 Ctrl+C for apps that do not export the primary selection.",
+            )
+            .icon("verto")
+            .show()
+        {
+            warn!("Failed to show selection fallback notification: {err}");
+        }
     });
 }
 
@@ -786,7 +913,7 @@ pub fn selection_translate() {
     spawn_once(&SELECTION_IN_FLIGHT, || {
         let (window, state) = translate_window();
 
-        let text = selection::get_text();
+        let text = selection_text();
         if !text.trim().is_empty() {
             // Write into State
             let Some(app_handle) = APP.get() else { return };
@@ -894,7 +1021,7 @@ fn screenshot_window() -> WebviewWindow {
     let (window, state) = build_screenshot_window();
     focus_if_visible(&window, state);
 
-    window.set_skip_taskbar(true).unwrap();
+    set_or_warn(&window, "set_skip_taskbar", window.set_skip_taskbar(true));
     // 复用的窗口还全屏停在上一次那块屏上，而 set_fullscreen(true) 对已经全屏的窗口
     // 是空操作 —— 多屏下遮罩和抓图都会落回上次那块屏。先退出全屏挪到鼠标所在屏。
     if state != WindowState::Created {
@@ -903,9 +1030,9 @@ fn screenshot_window() -> WebviewWindow {
         let _ = window.set_position(tauri::LogicalPosition::new(left, top));
     }
     // 函数本身已是 cfg(not(macos))，这里不必也不能再按平台分叉
-    window.set_fullscreen(true).unwrap();
+    set_or_warn(&window, "set_fullscreen", window.set_fullscreen(true));
 
-    window.set_always_on_top(true).unwrap();
+    set_or_warn(&window, "set_always_on_top", window.set_always_on_top(true));
     // 三种状态都要重新取图：Visible（遮罩还在屏幕上时又按了另一个 OCR 热键）不重取
     // 就会拿上一张旧截图去框选。
     request_new_screenshot(&window);
@@ -1001,9 +1128,11 @@ pub fn ocr_translate() {
 #[tauri::command(async)]
 pub fn updater_window() {
     let (window, state) = build_window("updater", "Updater", Some(centered_geometry((600.0, 400.0))));
-    window
-        .set_min_size(Some(tauri::LogicalSize::new(600, 400)))
-        .unwrap();
+    set_or_warn(
+        &window,
+        "set_min_size",
+        window.set_min_size(Some(tauri::LogicalSize::new(600, 400))),
+    );
     if state != WindowState::Created {
         let _ = window.center();
     }

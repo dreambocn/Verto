@@ -47,14 +47,14 @@ pub struct StringWrapper(pub Mutex<String>);
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, cwd| {
-            app.notification()
-                .builder()
-                .title("The program is already running. Please do not start it again!")
-                .body(cwd)
-                .icon("verto")
-                .show()
-                .unwrap();
+        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {
+            // 二次启动就是「用户想把应用叫出来」。原来只弹一条"已在运行"的通知就结束，
+            // 配合下面 RunEvent::ExitRequested 里的 prevent_exit（关窗不退进程），在托盘
+            // 不可见、全局热键又注册不上的桌面环境里（Linux/Wayland 上这两条兜底本来就
+            // 都不可靠）用户会彻底失去入口，只能去 kill 进程。
+            // config_window 自己处理新建与复用，并会把窗口带到最前。
+            info!("Second instance launched, bringing the config window to front");
+            config_window();
         }))
         .plugin(
             tauri_plugin_log::Builder::new()

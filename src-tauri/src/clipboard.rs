@@ -32,6 +32,12 @@ pub fn start_clipboard_monitor(app_handle: tauri::AppHandle) {
         let _guard = RunningGuard;
         let mut pre_text = "".to_string();
         loop {
+            // 取词在途时不读剪贴板：三端的取词兜底都会短暂改写剪贴板再复原，这一轮
+            // 读到的可能是中间态，会把刚选中的文本再翻译一遍。
+            if crate::window::selection_in_flight() {
+                std::thread::sleep(POLL_INTERVAL);
+                continue;
+            }
             let handle = app_handle.app_handle();
             let state = handle.state::<ClipboardMonitorEnableWrapper>();
             if let Ok(clipboard_monitor) = state.0.try_lock() {
