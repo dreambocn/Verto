@@ -31,7 +31,7 @@
     "linux": {
       "deb": {
         "depends": [
-          "libxdo-dev",
+          "libxdo3",
           "libxcb1",
           "libxrandr2",
           "tesseract-ocr"
@@ -39,10 +39,10 @@
       },
       "rpm": {
         "depends": [
-          "libxdo-dev",
-          "libxcb1",
-          "libxrandr2",
-          "tesseract-ocr"
+          "libxdo",
+          "libxcb",
+          "libXrandr",
+          "tesseract"
         ]
       }
     },

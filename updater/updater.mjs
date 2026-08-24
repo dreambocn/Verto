@@ -22,6 +22,11 @@ async function resolveUpdater() {
     const windows_aarch64_sig = await getSignature(`https://github.com/dreambocn/Verto/releases/download/${version}/Verto_${version}_arm64-setup.nsis.zip.sig`);
     const linux_x86_64 = `https://github.com/dreambocn/Verto/releases/download/${version}/Verto_${version}_amd64.AppImage.tar.gz`;
     const linux_x86_64_sig = await getSignature(`https://github.com/dreambocn/Verto/releases/download/${version}/Verto_${version}_amd64.AppImage.tar.gz.sig`);
+    // aarch64 的 AppImage 文件名里那段架构串由 tauri bundler 决定（aarch64 还是
+    // arm64），仓库内无法确证，硬编码猜错会让整份清单指向 404。改成从真实资产
+    // 列表里解析，匹配不到就抛错。
+    const linux_aarch64 = await findAssetUrl(TOKEN, /(aarch64|arm64)\.AppImage\.tar\.gz$/);
+    const linux_aarch64_sig = await getSignature(await findAssetUrl(TOKEN, /(aarch64|arm64)\.AppImage\.tar\.gz\.sig$/));
 
     let updateData = {
         // Tauri v2 updater manifest 使用 `version` 字段（v1 曾用 `name`）
@@ -35,8 +40,7 @@ async function resolveUpdater() {
             'windows-i686': { signature: windows_i686_sig, url: windows_i686 },
             'windows-aarch64': { signature: windows_aarch64_sig, url: windows_aarch64 },
             'linux-x86_64': { signature: linux_x86_64_sig, url: linux_x86_64 },
-            // 只列实际构建出更新产物的平台。linux-aarch64 当前只出 deb/rpm、
-            // 不出 AppImage 更新包，不写进清单（写进去也只能指向不存在或错误的资产）。
+            'linux-aarch64': { signature: linux_aarch64_sig, url: linux_aarch64 },
         },
     };
     fs.writeFile('./update.json', JSON.stringify(updateData), (e) => {
@@ -76,6 +80,30 @@ async function getChangeLog(token) {
             return changelog_md;
         }
     }
+}
+
+/// 从 latest release 的资产列表里按正则找一个资产的下载地址。
+///
+/// 用于文件名无法在仓库内确证的资产（见 linux-aarch64）。找不到就连同现有资产
+/// 名一起抛出来，让发布阶段直接失败 —— 与 getSignature 同一个原则：宁可在
+/// 发布时炸掉，也不要发出一份客户端才报错的清单。
+async function findAssetUrl(token, pattern) {
+    const res = await fetch('https://api.github.com/repos/dreambocn/Verto/releases/latest', {
+        method: 'GET',
+        headers: {
+            Authorization: `Bearer ${token}`,
+        },
+    });
+    if (!res.ok) {
+        throw new Error(`release lookup failed (${res.status}) while resolving ${pattern}`);
+    }
+    const data = await res.json();
+    const assets = data['assets'] ?? [];
+    const asset = assets.find((a) => pattern.test(a['name']));
+    if (!asset) {
+        throw new Error(`no release asset matching ${pattern}. assets: ${assets.map((a) => a['name']).join(', ')}`);
+    }
+    return asset['browser_download_url'];
 }
 
 async function getSignature(url) {
