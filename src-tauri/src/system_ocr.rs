@@ -19,20 +19,34 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
 
     let path = crate::paths::to_plain_string(&app_cache_dir_path);
 
+    // 这条链路原来通篇 unwrap：截图文件不存在（用户取消框选，或 cut_image 因越界
+    // 提前 return）就直接 panic 在 tokio worker 上，前端 invoke 的 Promise 永久
+    // pending，识别窗卡在 loading 且看不到任何原因。macOS 与 Linux 两个分支都是
+    // 返回 Err 让前端能显示，这里跟它们对齐。
+    let to_err = |e: windows::core::Error| e.to_string();
+
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path))
-        .unwrap()
+        .map_err(to_err)?
         .get()
-        .unwrap();
+        .map_err(to_err)?;
 
-    let bitmap = BitmapDecoder::CreateWithIdAsync(
-        BitmapDecoder::PngDecoderId().unwrap(),
-        &file.OpenAsync(FileAccessMode::Read).unwrap().get().unwrap(),
-    )
-    .unwrap()
-    .get()
-    .unwrap();
+    let stream = file
+        .OpenAsync(FileAccessMode::Read)
+        .map_err(to_err)?
+        .get()
+        .map_err(to_err)?;
 
-    let bitmap = bitmap.GetSoftwareBitmapAsync().unwrap().get().unwrap();
+    let bitmap =
+        BitmapDecoder::CreateWithIdAsync(BitmapDecoder::PngDecoderId().map_err(to_err)?, &stream)
+            .map_err(to_err)?
+            .get()
+            .map_err(to_err)?;
+
+    let bitmap = bitmap
+        .GetSoftwareBitmapAsync()
+        .map_err(to_err)?
+        .get()
+        .map_err(to_err)?;
 
     let engine = match lang {
         "auto" => OcrEngine::TryCreateFromUserProfileLanguages(),
@@ -48,11 +62,11 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
     match engine {
         Ok(v) => Ok(v
             .RecognizeAsync(&bitmap)
-            .unwrap()
+            .map_err(to_err)?
             .get()
-            .unwrap()
+            .map_err(to_err)?
             .Text()
-            .unwrap()
+            .map_err(to_err)?
             .to_string_lossy()),
         Err(e) => {
             if e.to_string().contains("0x00000000") {

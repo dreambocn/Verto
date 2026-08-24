@@ -18,7 +18,7 @@ export async function recognize(_, lang) {
         de: 'deu',
         it: 'ita',
         tr: 'tur',
-        pt: 'por',
+        pt_pt: 'por',
         pt_br: 'por',
         vi: 'vie',
         id: 'ind',
@@ -43,7 +43,7 @@ export async function recognize(_, lang) {
         de: 'de-DE',
         it: 'it-IT',
         tr: 'tr-TR',
-        pt: 'pt-PT',
+        pt_pt: 'pt-PT',
         pt_br: 'pt-BR',
         vi: 'vi-VN',
         id: 'id-ID',
@@ -68,7 +68,7 @@ export async function recognize(_, lang) {
         de: 'de-DE',
         it: 'it-IT',
         tr: 'tr-TR',
-        pt: 'pt-PT',
+        pt_pt: 'pt-PT',
         pt_br: 'pt-BR',
         vi: 'vi-VN',
         id: 'id-ID',
@@ -104,6 +104,11 @@ export async function recognize(_, lang) {
                 }
             }
             return result.trim();
+        default:
+            // osType 只可能是这三个值（见 src/utils/env.ts 的归一化）。落到这里
+            // 说明 initEnv() 没跑成（例如 plugin-os 未注入），此时所有平台判断
+            // 都失效；原来这里静默返回 undefined，用户只看到空结果。
+            throw new Error(`system OCR: unsupported platform "${osType}"`);
     }
 }
 
