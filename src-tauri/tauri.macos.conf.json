@@ -9,6 +9,23 @@
             "icons_mac/128x128@2x.png",
             "icons_mac/icon.icns",
             "icons_mac/icon.ico"
-        ]
+        ],
+        "macOS": {
+            "dmg": {
+                "background": "dmg/background.tiff",
+                "windowSize": {
+                    "width": 660,
+                    "height": 400
+                },
+                "appPosition": {
+                    "x": 180,
+                    "y": 203
+                },
+                "applicationFolderPosition": {
+                    "x": 480,
+                    "y": 203
+                }
+            }
+        }
     }
 }

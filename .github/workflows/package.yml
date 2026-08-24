@@ -192,7 +192,18 @@ jobs:
                       export APPLE_ID="$APPLE_ID_IN"
                       export APPLE_PASSWORD="$APPLE_PASSWORD_IN"
                   fi
-                  pnpm tauri build --target ${{ matrix.target }}
+                  # tauri 检测到 CI=true 会给 bundle_dmg.sh 传 --skip-jenkins，跳过设置窗口尺寸、
+                  # 图标位置和背景图的 AppleScript，产出的 dmg 打开后是散乱的默认布局。这里放开该限制；
+                  # 万一 runner 上 Finder 不可用导致 AppleScript 失败，再退回默认方式重打一次，
+                  # 不让安装界面的美化卡住整条发布链路。
+                  if ! TAURI_BUNDLER_DMG_IGNORE_CI=true pnpm tauri build --target ${{ matrix.target }}; then
+                      if [ -d "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Verto.app" ]; then
+                          echo "::warning::DMG 布局美化失败，退回 CI 默认布局重新打包"
+                          pnpm tauri build --target ${{ matrix.target }}
+                      else
+                          exit 1
+                      fi
+                  fi
                   sudo chmod +x src-tauri/resources/*
                   chmod +x src-tauri/resources/*
             - name: Change File Name

@@ -1,0 +1,83 @@
+<!doctype html>
+<!--
+  DMG 安装窗口背景图的设计源文件。改完后重新生成 background.tiff：
+
+    CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    "$CHROME" --headless --screenshot=bg@1x.png --window-size=660,400 --force-device-scale-factor=1 file://$PWD/background.html
+    "$CHROME" --headless --screenshot=bg@2x.png --window-size=660,400 --force-device-scale-factor=2 file://$PWD/background.html
+    tiffutil -cathidpicheck bg@1x.png bg@2x.png -out background.tiff
+
+  画布 660x400 与 tauri.macos.conf.json 的 dmg.windowSize 对应；窗口标题栏占掉约 28px，
+  所以 y > 372 的部分在 Finder 里看不到。图标与文件名胶囊的坐标同样与 dmg.appPosition /
+  dmg.applicationFolderPosition (y=203) 绑定，改一处要同时改另一处。
+-->
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 660px; height: 400px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+    background: linear-gradient(160deg, #F4F5FC 0%, #EBECF7 48%, #E4E5F3 100%);
+    position: relative;
+  }
+  .glow { position: absolute; border-radius: 50%; filter: blur(60px); }
+  .glow-a { width: 340px; height: 340px; left: -110px; top: -150px;
+    background: radial-gradient(circle, rgba(96,86,222,.26) 0%, rgba(96,86,222,0) 70%); }
+  .glow-b { width: 380px; height: 380px; right: -140px; bottom: -180px;
+    background: radial-gradient(circle, rgba(214,86,180,.20) 0%, rgba(214,86,180,0) 70%); }
+
+  header { position: absolute; top: 39px; left: 0; right: 0; text-align: center; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: .3px; }
+  h1 span {
+    background: linear-gradient(115deg, #5B4BD6 0%, #8B4BD6 55%, #D6569B 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .sub { margin-top: 7px; font-size: 12.5px; font-weight: 500; color: #5C5C78; }
+  .sub-cn { margin-top: 3px; font-size: 11px; color: #8C8CA6; }
+
+  /* 图标卡片：中心 (180,200) / (480,200)，卡片底部的品牌色条正好托住 Finder 文件名标签，
+     使白字（深色外观）与黑字（浅色外观）都有足够对比 */
+  .card {
+    position: absolute; top: 129px; width: 190px; height: 204px; border-radius: 28px;
+    background: rgba(255,255,255,.58);
+    border: 1px solid rgba(91,75,214,.12);
+    box-shadow: 0 10px 26px rgba(58,52,112,.08);
+  }
+  .card-app { left: 85px; }
+  .card-dst { left: 385px; background: rgba(255,255,255,.40); border-style: dashed;
+    border-color: rgba(91,75,214,.24); }
+  /* 文件名胶囊：Finder 的文件名标签正好落在这里。窗口设了背景图之后，
+     Finder 的标签一律用黑字（深色外观下也是），所以这里必须保持浅色 */
+  .chip {
+    position: absolute; top: 272px; width: 152px; height: 36px; border-radius: 18px;
+    background: linear-gradient(100deg, #E7E1FA 0%, #EFE4F7 100%);
+    border: 1px solid rgba(107,90,214,.16);
+    box-shadow: 0 2px 8px rgba(88,72,190,.10);
+  }
+  .chip-app { left: 104px; }
+  .chip-dst { left: 404px; }
+
+  .track { position: absolute; left: 290px; top: 196px; width: 80px; height: 14px; }
+  .track .dots {
+    position: absolute; left: 0; top: 6px; width: 56px; height: 2px;
+    background-image: linear-gradient(90deg, rgba(110,96,214,.55) 55%, rgba(110,96,214,0) 55%);
+    background-size: 10px 2px;
+  }
+  .track .head {
+    position: absolute; right: 0; top: 0; width: 13px; height: 13px;
+    border-top: 2px solid rgba(110,96,214,.8); border-right: 2px solid rgba(110,96,214,.8);
+    transform: rotate(45deg); border-radius: 2px;
+  }
+</style>
+<div class="glow glow-a"></div>
+<div class="glow glow-b"></div>
+<header>
+  <h1><span>Verto</span></h1>
+  <div class="sub">Drag Verto into the Applications folder</div>
+  <div class="sub-cn">将 Verto 拖入 Applications 文件夹即可完成安装</div>
+</header>
+<div class="card card-app"></div>
+<div class="card card-dst"></div>
+<div class="chip chip-app"></div>
+<div class="chip chip-dst"></div>
+<div class="track"><div class="dots"></div><div class="head"></div></div>
