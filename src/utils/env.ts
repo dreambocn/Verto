@@ -22,3 +22,12 @@ export async function initEnv(): Promise<void> {
     osVersion = version();
     appVersion = await getVersion();
 }
+
+/**
+ * 这个平台能不能挂系统级毛玻璃：macOS 走 NSVisualEffectView、Windows 走 Mica/Acrylic
+ * （见 Rust 侧 window.rs 的 apply_window_effects）；Linux 没有对应的系统能力，
+ * 模糊与否取决于用户的合成器，窗口底色不能按"背后一定有模糊层"来配。
+ */
+export function hasWindowBlur(): boolean {
+    return osType === 'Darwin' || osType === 'Windows_NT';
+}

@@ -8,7 +8,7 @@ import MigrationModal from './pages/Backup/MigrationModal';
 import { detectLegacy } from '../../utils/tauri-commands';
 import WindowControl from '../../components/WindowControl';
 import SideBar from './components/SideBar';
-import { osType } from '../../utils/env';
+import { hasWindowBlur, osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
 import { readConfigSync } from '../../utils/store';
 import routes from './routes';
@@ -26,6 +26,9 @@ export default function ConfigWindow() {
 
 function Config() {
     const [transparent] = useConfig('transparent', true);
+    // 有系统毛玻璃的平台可以更透，让模糊层透上来；Linux 拿不到模糊，透多了就是桌面
+    // 直接映在文字后面，维持原来的 90%
+    const sidebarTransparency = hasWindowBlur() ? 'bg-background/75' : 'bg-background/90';
     const [migrationOpen, setMigrationOpen] = useState(false);
     const [migrationDetection, setMigrationDetection] = useState(null);
     const { t } = useTranslation();
@@ -66,7 +69,7 @@ function Config() {
             <Card
                 shadow='none'
                 className={`${
-                    transparent ? 'bg-background/90' : 'bg-content1'
+                    transparent ? sidebarTransparency : 'bg-content1'
                 } float-left w-[230px] h-screen rounded-none ${
                     osType === 'Linux' && 'rounded-l-[10px] border-1'
                 } border-r-1 border-default-100 select-none cursor-default`}

@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 
-tauri = { version = "2", features = [ "protocol-asset", "devtools", "tray-icon", "image-png", "image-ico"] }
+tauri = { version = "2", features = [ "protocol-asset", "devtools", "tray-icon", "image-png", "image-ico", "macos-private-api"] }
 tauri-plugin-single-instance = { version = "2" }
 tauri-plugin-autostart = { version = "2" }
 tauri-plugin-store = { version = "2" }
@@ -58,6 +58,13 @@ tauri-plugin-opener = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 macos-accessibility-client = "0.0.1"
+
+# 系统级毛玻璃（macOS 的 NSVisualEffectView、Windows 的 Mica/Acrylic）。tauri 自己就靠
+# 这个 crate 实现 set_window_effects，显式声明不增加编译单元；直接用它是为了拿到
+# apply_mica 的 Result —— tauri 那层把返回值丢了，Windows 10 上没法退到 Acrylic。
+# Linux 无对应系统能力，故不引入。
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+window-vibrancy = "0.6"
 
 [target.'cfg(windows)'.dependencies]
 windows = {version="0.58.0",features= ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Graphics_Imaging", "Media_Ocr", "Foundation", "Globalization", "Storage", "Storage_Streams"] }

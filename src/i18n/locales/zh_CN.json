@@ -80,6 +80,7 @@
                     "timeout": "空闲释放时间（秒）"
                 },
                 "transparent": "透明效果",
+                "transparent_tip": "重新打开窗口后生效",
                 "dev_mode": "开发模式",
                 "proxy": {
                     "title": "网络代理",

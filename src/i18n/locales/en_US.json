@@ -80,6 +80,7 @@
                     "timeout": "Release After Idle (seconds)"
                 },
                 "transparent": "Transparent Effect",
+                "transparent_tip": "Reopen the window to apply",
                 "dev_mode": "Developer Mode",
                 "proxy": {
                     "title": "Proxy",

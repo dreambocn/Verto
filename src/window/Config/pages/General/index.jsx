@@ -398,13 +398,18 @@ export default function General() {
                             />
                         )}
                     </div>
-                    <div className={`config-item ${osType === 'Darwin' && 'hidden'}`}>
+                    <div className='config-item'>
                         <h3>{t('config.general.transparent')}</h3>
                         {transparent !== null && (
                             <Switch
                                 isSelected={transparent}
                                 onValueChange={(v) => {
                                     setTransparent(v);
+                                    // 毛玻璃是建窗时挂上去的，当前这个窗口得关掉重开才会变
+                                    toast.success(t('config.general.transparent_tip'), {
+                                        duration: 2000,
+                                        style: toastStyle,
+                                    });
                                 }}
                             />
                         )}

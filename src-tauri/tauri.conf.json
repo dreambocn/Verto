@@ -62,6 +62,7 @@
   },
   "app": {
     "withGlobalTauri": false,
+    "macOSPrivateApi": true,
     "security": {
       "assetProtocol": {
         "scope": [

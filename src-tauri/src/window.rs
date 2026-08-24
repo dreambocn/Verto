@@ -32,6 +32,11 @@ use tauri::WebviewWindowBuilder;
 /// Screenshot/index.jsx），其余窗口（config / updater）保持"关闭即销毁"。
 const REUSABLE_WINDOWS: [&str; 3] = ["translate", "recognize", "screenshot"];
 
+/// 挂系统毛玻璃的窗口。翻译 / 识别窗口不在内：它们弹出频繁，半透明会压低译文可读性，
+/// 而且 macOS 上要靠不透明底色防首帧白闪，见 theme_background_color。
+#[cfg(any(target_os = "macos", windows))]
+const GLASS_WINDOWS: [&str; 2] = ["config", "updater"];
+
 /// 窗口隐藏后闲置多久销毁的默认值。5 分钟：连续使用期间次次秒开，离开工作后内存回落。
 const DEFAULT_KEEP_ALIVE_TIMEOUT: u64 = 300;
 
@@ -320,6 +325,67 @@ fn theme_background_color() -> tauri::utils::config::Color {
     }
 }
 
+/// 用户是否开着"透明效果"。缺省开启，与前端 useConfig('transparent', true) 对齐。
+#[cfg(any(target_os = "macos", windows))]
+fn transparent_effect_enabled() -> bool {
+    get("transparent")
+        .as_ref()
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// 这个窗口这次要不要建成透明的。
+#[cfg(target_os = "macos")]
+fn glass_enabled(label: &str) -> bool {
+    GLASS_WINDOWS.contains(&label) && transparent_effect_enabled()
+}
+
+/// 给窗口挂系统毛玻璃：macOS 用 NSVisualEffectView 的 Sidebar 材质，Windows 11 用 Mica、
+/// Windows 10 退到 Acrylic（Mica 只有 11 才有，apply_mica 在 10 上返回 Err）。
+///
+/// Linux 没有对应的系统能力（tauri 的 set_window_effects 在 Linux 是空实现），模糊与否
+/// 取决于用户的合成器，那边只靠前端 CSS 的半透明。
+fn apply_window_effects(window: &WebviewWindow, label: &str) {
+    let _ = (window, label);
+
+    #[cfg(any(target_os = "macos", windows))]
+    if GLASS_WINDOWS.contains(&label) {
+        let enabled = transparent_effect_enabled();
+        let label = label.to_string();
+        let target = window.clone();
+        // 建窗是 HTTP server / 托盘 / 快捷键线程发起的，而 NSVisualEffectView 只能挂在主
+        // 线程上（apply_vibrancy 对非主线程直接返回 NotMainThread）。窗口建好后先不可见，
+        // 要等前端渲染完才 show，这一趟投递来得及在首帧之前落地。
+        let _ = window.run_on_main_thread(move || {
+            #[cfg(target_os = "macos")]
+            // 关掉时窗口本来就没建成透明的（见 build_window），不用再清一次
+            if enabled {
+                if let Err(e) = window_vibrancy::apply_vibrancy(
+                    &target,
+                    window_vibrancy::NSVisualEffectMaterial::Sidebar,
+                    None,
+                    None,
+                ) {
+                    warn!("Failed to apply vibrancy to {label}: {e}");
+                }
+            }
+
+            #[cfg(windows)]
+            if enabled {
+                if window_vibrancy::apply_mica(&target, None).is_err() {
+                    if let Err(e) = window_vibrancy::apply_acrylic(&target, None) {
+                        warn!("Failed to apply acrylic to {label}: {e}");
+                    }
+                }
+            } else {
+                // Windows 的窗口一直是 transparent 的，关掉时得把上一次的效果撤掉
+                let _ = window_vibrancy::clear_mica(&target);
+                let _ = window_vibrancy::clear_acrylic(&target);
+            }
+        });
+    }
+}
+
 /// 显示器可用区域在逻辑坐标系（points）下的边界：(left, top, right, bottom)。
 ///
 /// 用 work_area 而不是 size：后者是整块屏，按它夹取会把窗口推到菜单栏底下或让
@@ -491,18 +557,25 @@ fn build_window(
             {
                 builder = builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
-                    .hidden_title(true)
+                    .hidden_title(true);
+                if glass_enabled(label) {
+                    // 毛玻璃层本身就是首帧的底色，不用再铺下面那层不透明底。
+                    // macOS 的透明窗口要 app.macOSPrivateApi，见 tauri.macos.conf.json。
+                    builder = builder.transparent(true);
+                } else {
                     // webview 在窗口显示前不会绘制首帧，show() 那一瞬间露出的是窗口
                     // 自身的背景色 —— macOS 上默认是白的，深色主题下就是一道白闪。
                     // 这里预先铺上主题底色，首帧画出来之前看到的就接近成品。
                     // 只对 macOS 这么做，原因见 theme_background_color。
-                    .background_color(theme_background_color());
+                    builder = builder.background_color(theme_background_color());
+                }
             }
             #[cfg(not(target_os = "macos"))]
             {
                 builder = builder.transparent(true).decorations(false);
             }
             let window = builder.build().unwrap();
+            apply_window_effects(&window, label);
 
             if label != "screenshot" {
                 // Tauri v2 内置窗口阴影（Windows/macOS 生效，Linux 无操作）

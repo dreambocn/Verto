@@ -8,11 +8,13 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 
 import { useConfig, useToastStyle } from '../../hooks';
-import { osType } from '../../utils/env';
+import { hasWindowBlur, osType } from '../../utils/env';
 const appWindow = getCurrentWebviewWindow()
 
 export default function Updater() {
     const [transparent] = useConfig('transparent', true);
+    // 与设置窗口同一套取值，理由见 Config/index.jsx
+    const windowTransparency = hasWindowBlur() ? 'bg-background/75' : 'bg-background/90';
     const [downloaded, setDownloaded] = useState(0);
     const [total, setTotal] = useState(0);
     const [body, setBody] = useState('');
@@ -45,7 +47,7 @@ export default function Updater() {
 
     return (
         <div
-            className={`${transparent ? 'bg-background/90' : 'bg-background'} h-screen ${
+            className={`${transparent ? windowTransparency : 'bg-background'} h-screen ${
                 osType === 'Linux' && 'rounded-[10px] border-1 border-default-100'
             }`}
         >

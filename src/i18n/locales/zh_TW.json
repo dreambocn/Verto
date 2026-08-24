@@ -58,6 +58,7 @@
                     "system": "系統主題"
                 },
                 "transparent": "透明效果",
+                "transparent_tip": "重新開啟視窗後生效",
                 "proxy": {
                     "title": "代理伺服器",
                     "host": "主機",
