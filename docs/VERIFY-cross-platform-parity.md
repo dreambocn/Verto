@@ -1,0 +1,371 @@
+---
+title: 三端齐平改动的实测清单
+status: active
+created: 2026-08-24
+---
+
+# 三端齐平改动的实测清单
+
+对应提交 `dd37f27` → `ee9caab` 五个提交。本文分两部分：
+
+- **第一部分：验收本次修复**。已经改完的 8 项，每项列出在哪个端怎么验、期望看到什么、失败了往哪退。
+- **第二部分：待定性的存疑结论**。审计里标 ⚠️ 的发现，本机无法证实，需要实测才能决定要不要继续修。
+
+标注含义：
+
+| 标注 | 含义 |
+|---|---|
+| ✅ 已实证 | 已经在本机用工具/编译器证实，**不需要**再手工测 |
+| 🔴 必测 | 没有这条通过就不该发布 |
+| 🟡 建议测 | 影响体验，不阻断发布 |
+| ⚠️ 待定性 | 结论本身还没坐实，测完才知道要不要修 |
+
+本机（macOS aarch64）已跑通的门禁，无需重复：`cargo clippy --all-targets` 0 error、
+`cargo test` 16 passed、`pnpm lint` 0 error、`pnpm typecheck` 干净、`pnpm test` 36 passed。
+
+## 本地起各端环境
+
+```bash
+pnpm install
+pnpm tauri dev                      # 当前平台调试
+pnpm tauri build                    # 当前平台出包（走 tauri.conf.json 的 targets: all）
+```
+
+Linux 侧构建依赖见 `.github/actions/build-for-linux/entrypoint.sh:43`（含 `libpipewire-0.3-dev`、`libgbm-dev`）。
+日志落点用应用内「打开日志目录」，或看 `pnpm tauri dev` 的终端输出；下面提到的
+`warn!` 行都在那里。
+
+---
+
+# 第一部分：验收本次修复
+
+## 1. 插件系统（`fs:allow-read-text-file`）
+
+🔴 **必测，三端各一次。这是本批改动里影响面最大的一条。**
+
+改之前 `readTextFile` 走的 `plugin:fs|read_text_file` 在三端一律被 ACL 拒绝，
+所有第三方插件（翻译/识别/TTS/收藏）都加载不出来。内置的 21 个翻译服务不碰这条
+路径，所以这个故障一直没被发现。
+
+- ✅ 已实证：重新生成的 `src-tauri/gen/schemas/capabilities.json` 里
+  `read-text-file` 从零命中变为命中。**权限层确定修上了**，下面测的是端到端。
+
+测法：
+
+1. 装一个第三方 `.potext` 插件（设置 → 服务 → 添加外部插件）。
+2. 期望：插件出现在服务列表里，图标和名字正常（说明 `info.json` 读到了）。
+3. 选它做一次翻译/识别。期望：正常返回结果（说明插件 `main.js` 本体读到了）。
+4. 打开 devtools 控制台，期望**不再**出现 `fs.read_text_file not allowed` 一类的 ACL 拒绝。
+5. 顺带看两处同样用 `readTextFile` 的地方：设置 → 备份页能正常打开；若配了插件版 TTS，
+   点朗读不报读 `info.json` 的错。
+
+失败信号：插件列表为空、或控制台仍有 ACL 拒绝 → 说明 `migrated.json` 的改动
+没生效，检查是否需要清 `src-tauri/gen/` 重新构建。
+
+## 2. CI 门禁
+
+🟡 **建议测，需要推一次远程才能看到。**（本仓库默认不推远程，等你决定推的时候顺手验。）
+
+- ✅ 已实证：YAML 能解析，逐 job 打印确认四个 build job 的 `needs` 都变成了
+  `[lint-and-test, change-version]`，`change-version` / `build-extension` 带
+  `event_name == 'push'`。
+
+测法：
+
+1. 开一个 PR。期望：**只有** `Lint & Test` 一个 job 跑起来，四个 build job 与
+   `build-extension` 全部不触发。
+2. 在分支上故意制造一个 lint 错误（例如加一个未使用的变量并让它成为 error 级），
+   push 到 master。期望：`Lint & Test` 红，四个 build job 全部 skipped，**没有产物发布**。
+3. 记得把故意制造的错误撤掉。
+
+## 3. Linux 包依赖名
+
+🔴 **必测（rpm 尤其）。** 改之前 rpm 填的是 Debian 包名，在任何 RPM 发行版上都装不上，
+而 CI 每次 tag 都无条件上传 rpm —— CI 全绿、用户装不了。
+
+现在：deb = `libxdo3 libxcb1 libxrandr2 tesseract-ocr`，rpm = `libxdo libxcb libXrandr tesseract`。
+
+测法：
+
+```bash
+# deb：先看声明，再在干净容器里真装
+dpkg -I Verto_*_amd64.deb | grep -i depends
+docker run --rm -it -v "$PWD:/pkg" ubuntu:24.04 bash -c \
+  'apt-get update && apt-get install -y /pkg/Verto_*_amd64.deb && echo INSTALL_OK'
+
+# rpm：Fedora
+rpm -qpR Verto-*.x86_64.rpm
+docker run --rm -it -v "$PWD:/pkg" fedora:41 bash -c \
+  'dnf install -y /pkg/Verto-*.x86_64.rpm && echo INSTALL_OK'
+```
+
+期望：两条 `INSTALL_OK` 都出现。
+
+**已知未覆盖**：rpm 的包名我按 Fedora 命名填的。openSUSE 用的是
+`libxdo3` / `libxcb1` / `libXrandr2` / `tesseract-ocr`，与 Fedora 冲突，
+一份 `depends` 不可能同时满足。如果 openSUSE 是目标发行版，需要另想办法
+（拆两套 rpm，或干脆把这些降级为弱依赖）。测的时候请确认你实际要支持哪些发行版。
+
+## 4. Linux arm64 的 AppImage 与自动更新
+
+🔴 **必测。这是本批唯一带落空可能的赌注。**
+
+改之前 arm64 只出 deb/rpm，`linux-aarch64` 不在更新清单里，该架构永远收不到更新；
+同时 `createUpdaterArtifacts` 全局开启而 arm64 一个 updater-enabled target 都没有。
+
+**我无法在本机证实 tauri bundler 支持 arm64 AppImage，也无法证实它的文件名**。
+`@tauri-apps/cli` 是预编译 `.node`，`strings` 连 x86_64 在用的 `amd64` 都探不到，
+说明文件名模板不在明文里。所以 `updater.mjs` 没有硬编码猜地址，而是从 release
+资产列表按 `/(aarch64|arm64)\.AppImage\.tar\.gz$/` 解析，匹配不到就抛错。
+
+两种失败都是响的，不会静默发出坏清单：
+
+| 失败点 | 现象 | 处置 |
+|---|---|---|
+| arm64 不支持 AppImage | `build-for-linux` 的 aarch64 矩阵项红，`release-update` 被 skip，**本次不发布** | 回滚 `.github/actions/build.sh` 为 `-b deb rpm`（见下） |
+| 资产名不是 aarch64/arm64 | `release-update` 红，报 `no release asset matching ...` 并**打印全部资产名** | 按打印出的真实名字改 `updater.mjs` 的正则 |
+
+测法：
+
+1. 打 tag 触发发布，盯 `build-for-linux` 的 `aarch64-unknown-linux-gnu` 矩阵项。
+   期望：`src-tauri/target/aarch64-unknown-linux-gnu/release/bundle/appimage/` 有产物。
+2. 看 GitHub Release 资产里有 arm64 的 `*.AppImage.tar.gz` 和同名 `.sig`。
+3. 看发出的 `update.json`：`platforms['linux-aarch64']` 存在，`signature` 非空，
+   `url` 能直接下载到。
+4. 在 arm64 Linux 机器上装 AppImage，从旧版本触发一次「检查更新」，期望能拉到新版。
+
+回滚（如果 arm64 AppImage 走不通）：
+
+```sh
+# .github/actions/build.sh 恢复架构特例
+if [ "$INPUT_TARGET" = "x86_64-unknown-linux-gnu" ]; then
+    pnpm tauri build --target $INPUT_TARGET
+else
+    pnpm tauri build --target $INPUT_TARGET -b deb rpm
+fi
+```
+
+同时把 `updater/updater.mjs` 里 `linux_aarch64` 两行和 `platforms` 里的
+`'linux-aarch64'` 条目去掉。注意：回滚后 arm64 会重新踩
+`createUpdaterArtifacts` 没有 updater-enabled target 的问题——那条当初是否真的
+报错，本机同样无法证实（见第二部分）。
+
+## 5. 系统 OCR 的 `pt_pt` 语言键
+
+🔴 **必测，三端各一次。** 改之前三张平台映射表的键写成 `pt`，而 `info.ts` 声明的是
+`pt_pt`，查表得 `undefined` 并当语言参数送进 Rust。
+
+测法（每端）：
+
+1. 识别语言选 **葡萄牙语（葡萄牙）**，服务选「系统 OCR」，识别一张葡语图。
+   期望：正常出文本。改之前是一条 IPC 参数错误。
+2. 回归：**葡萄牙语（巴西）** 仍然正常（`pt_br` 这次没动）。
+3. 回归：中文、英文、日文各测一次，确认没有连带影响。
+
+顺带知悉（本次未改）：三张表里的 `yue`（粤语）是反向死键，`info.ts` 里没有这一项，
+永远取不到，属既有情况。
+
+## 6. Windows 系统 OCR 的错误处理
+
+🔴 **必测（Windows）。这段代码本机编译器没能验证过。**
+
+改之前 Windows 分支整条链路是 `unwrap`，截图文件不存在就 panic 在 tokio worker 上，
+前端 Promise 永久 pending，识别窗卡在 loading 且看不到原因。改成了 `map_err(...)?`，
+与 macOS / Linux 两个分支的错误契约对齐。
+
+**注意验证边界**：我 `rustup target add x86_64-pc-windows-msvc` 后跑
+`cargo check --target`，卡在 `ring` 的 build script（交叉编 C 代码时找不到
+`assert.h`，本机没有 Windows SDK 头文件），构建止于依赖、根本没走到本 crate；
+mingw 也没装。所以这段只做了人工类型推演，**没有过编译器**。
+
+第一道验收就是 CI：**盯 `build-for-windows` job**。类型错会在那里失败，发布前
+就会挡住，不会静默上线。
+
+功能测法（Windows）：
+
+1. 正常路径：按 OCR 热键 → 框选一块有字的区域。期望：正常识别。
+2. 异常路径：按 OCR 热键 → **直接按 Esc 取消框选**，或让截图文件缺失，再触发一次
+   `system_ocr`。期望：界面上出现一条可读的错误，**而不是**一直转圈。
+3. 语言包缺失路径：选一个未安装语言包的语言。期望：仍然给出原来那条带微软文档
+   链接的提示（这段逻辑没改）。
+
+## 7. 窗口 setter 不再 panic
+
+🟡 **建议测（Linux/Wayland 最相关）。**
+
+`window.rs` 里 6 处窗口 setter 的 `unwrap` 换成了 `set_or_warn` 记日志。调用方包括
+全局热键回调、托盘回调和 HTTP server 线程，而 `set_fullscreen` /
+`set_always_on_top` / `set_skip_taskbar` 在 Linux 上走的是 X11 hint，Wayland 下有
+真实失败可能，原来 panic 会打挂发起线程。
+
+测法（Linux Wayland）：
+
+1. 按 OCR 热键触发截图。
+2. 期望：即使遮罩层没能置顶/没能全屏，**应用不崩**，日志里出现
+   `Failed to set_fullscreen on screenshot: ...` 这类行。
+3. 反复触发 5 次，期望热键一直有响应（说明发起线程没被打挂）。
+
+## 8. 失焦自动关闭与 Wayland 窗口规则
+
+🔴 **必测（Linux）**，并且**三端都要做一次拖窗回归**。
+
+`patches/hyprland.patch` 早就 apply 不上了（`git apply --check` 报
+`patch does not apply`），它指向重构前的 `Translate/index.jsx`，而那段
+`tauri://move` 取消关窗的逻辑已经搬进 `utils/close_on_blur.js` 且无条件对三端生效。
+现在按 `osType` 把 `move` 监听门在非 Linux；补丁文件已删除。
+
+测法：
+
+1. **Linux（尤其 Hyprland 等持续投递 move 事件的合成器）**：设置里开启
+   「翻译窗口失焦后自动关闭」，触发划词翻译，然后点击别处。
+   期望：窗口在约 100ms 后关闭。改之前永不关闭。
+2. **Linux 回归（这是本次接受的代价）**：拖动翻译窗口标题栏。
+   期望：窗口**不**在拖动中被关掉。如果被关掉了，说明该合成器拖窗也会先 blur ——
+   处置见 `src/utils/close_on_blur.js` 里那段注释（放开 `osType !== 'Linux'` 条件），
+   **不要**去改 blur 的防抖时长。
+3. **Windows / macOS 回归**：拖动翻译窗口。期望：不关闭（这两端的 `move` 监听还在）。
+4. **Hyprland 窗口规则**：README 里那两条 `windowrulev2` 的标题原来写的是
+   `Translator|OCR|PopClip|Screenshot Translate`，与代码实际设的
+   `Translate` / `Recognize` / `Screenshot` 一个都对不上，规则从来没命中过。
+   现在已改正，按 README 抄进 Hyprland 配置，期望：翻译窗浮动、且跟随鼠标位置。
+
+## 9. Linux 划词兜底 + 剪贴板闸门 + 二次启动入口
+
+🔴 **必测（Linux 两种会话各一次）。**
+
+改之前：`selection` crate 三端能力不对等（macOS 是 AX → osascript 发 Cmd+C 两级，
+Windows 是 UIAutomation → 模拟 Ctrl+C 两级），而 Linux 只读 X11 PRIMARY /
+Wayland primary-selection，一条路走不通就返回空串，调用方只收到空串 —— 表现是
+翻译窗弹出来但完全空白、没有任何提示。
+
+现在 Linux 上主选区为空时用 `xdotool key --clearmodifiers ctrl+c` 兜底，从剪贴板取，
+取完复原剪贴板。
+
+- ✅ 已实证：这段代码在 `#[cfg(target_os = "linux")]` 后面，macOS 编译器看不到，
+  所以我临时翻转 cfg 让它在本机参与编译，`cargo check` 干净通过；再故意把
+  `let clipboard` 标成 `i32`，编译器报 `E0308: expected i32, found
+  &Clipboard<Wry<...>>` —— 证明编的确实是那一份。**类型是验过的**，下面测行为。
+
+测法：
+
+**9a. X11 / XWayland 会话（`echo $XDG_SESSION_TYPE` = x11）**
+
+先确认装了 xdotool（`which xdotool`）。
+
+1. 找一个改之前划词取不到文本的应用（此前的排查指向 Chromium/Electron 系与部分
+   GTK4/Qt 应用，**具体哪个应用不导出主选区需要你实测确认**）。选中一段文字，按划词热键。
+   期望：能取到文本并翻译。
+2. **剪贴板必须被复原**：先复制一段特征串（例如 `KEEP-ME-1234`），再对别处的文字
+   划词翻译，然后粘贴。期望：粘出来的还是 `KEEP-ME-1234`。
+3. **不能重复翻译**：打开「剪贴板监听」，再用划词热键。
+   期望：只翻译一次。改之前 500ms 轮询可能采到兜底过程的中间态，把选中文本再翻一遍。
+   （这一条同时覆盖 macOS/Windows —— 那两端的兜底路径本来也会读旧值→发按键→写回，
+   同一个竞态一并盖住了，所以**三端都值得测一次**。）
+4. **xdotool 缺失路径**：临时把 xdotool 从 PATH 里挪走，在一个取不到主选区的应用上
+   按划词热键。期望：弹出一次标题为 `Selection translate got no text` 的通知，
+   日志里有 `Cannot run xdotool (...)`。**再按几次热键，通知不应重复出现**
+   （整个进程生命周期只提示一次）。
+
+**9b. 纯 Wayland 会话（Hyprland / GNOME Wayland）**
+
+1. 在取不到主选区的应用上按划词热键。
+   期望：仍然取不到（xdotool 是 X11 工具，纯 Wayland 下发不出按键），日志里有
+   `Selection fallback via xdotool got nothing` 或 `xdotool exited with ...`，
+   **应用不崩、不刷屏**。
+2. 这种环境的正路是外部调用，见 README 的 Wayland 章节。
+
+**9c. 二次启动叫回窗口（三端都测）**
+
+改之前单实例回调只弹一条「已在运行」的通知，配合 `prevent_exit`（关窗不退进程），
+在托盘不可见、热键又注册不上的桌面环境里用户会彻底失去入口，只能 kill 进程。
+
+1. 启动应用，把所有窗口都关掉（进程仍在，托盘里还有）。
+2. 再从桌面图标/命令行启动一次。
+   期望：**设置窗口被带到最前**。改之前只弹一条通知，什么窗口都不出来。
+3. 三端各做一次。Linux 上这条最关键（它是托盘和热键都失效时的最后入口）。
+
+---
+
+# 第二部分：待定性的存疑结论
+
+这些是审计里标 ⚠️ 的发现：本机无法证实，**测完才知道要不要修**。每条给出判定方法和
+若成立时的处置方向。按端分组，方便你一次开一台机器扫完。
+
+## Linux
+
+| # | 存疑结论 | 怎么判定 | 若成立 |
+|---|---|---|---|
+| L1 | **托盘创建失败是致命的**：`main.rs` 里热键注册失败只降级弹通知，而 `create_tray(app.handle())?` 直接上抛让 setup 失败。Linux 是唯一会真失败的一端（缺 appindicator、无 DBus session） | 在没有 appindicator 的环境、或 GNOME 未装 SNI 扩展的环境启动 | 用户看到的是「应用完全打不开」而不是「托盘没了但还能用」→ 把 `create_tray` 改成 warn 降级，与热键一致 |
+| L2 | **deb/rpm 未声明 appindicator 与 pipewire/gbm 运行时依赖**。构建脚本自己写明这些是必需的（`entrypoint.sh:41-45`），但 `depends` 里没有。本次只修了错名，**没有加新包**——每加一个名字都是我无法验证的装包阻断风险 | 干净容器装 deb 后：(a) 进程能否起来（`libpipewire-0.3.so` 是否硬链接）；(b) 托盘图标是否出现；(c) 截图是否可用 | 补 `libayatana-appindicator3-1`、`libpipewire-0.3-0`、`libgbm1`，并在 CI 加一步纯净容器启动断言 |
+| L3 | **tesseract 语言包一个都没声明**。代码提供 22 种语言（`linuxLangMap`），`depends` 只有 `tesseract-ocr` 一个包 | deb 装完后选「简体中文 + 系统 OCR」 | 报找不到 `chi_sim.traineddata` → 把 `linuxLangMap` 用到的语言包全加进 depends（或至少在 Linux 上把语言下拉收窄到实际可用集合） |
+| L4 | **缺语言包时的提示把人带错**：`system_ocr.rs:165` 拼出的是 `tesseract-ocr-chi_sim`（下划线），Debian 实际是 `chi-sim`（连字符） | 触发 L3，照提示 `apt install tesseract-ocr-chi_sim` | 必然 "Unable to locate package" → 拼包名前把 `_` 换成 `-` |
+| L5 | **AppImage 用户 100% 撞 "Tesseract not installed!"**：AppImage 没有依赖机制，而它恰好是唯一有自动更新的 Linux 格式 | 装 AppImage，在一台没有 tesseract 的机器上用系统 OCR | AppImage 内置 tesseract（或改用 `externalBin`），或首启检测并给安装指引 |
+| L6 | **`transparent` 配置在 Linux 是假开关**：`apply_window_effects` 的 Linux 分支整个是空的，而窗口无条件 `transparent(true)`，既没有 Windows 的 clear 分支也没有 macOS 的 `background_color` 兜底 | 关掉「透明效果」，看窗口是否仍然透明；再在无合成器的 X11 会话里看 | 让 `transparent = false` 也走 `background_color(...)`，或在设置页把该开关在 Linux 下标注为「仅影响界面半透明度」 |
+| L7 | **`app_theme = system` 反而强制浅色**：tao 的 Linux 实现是 `set_gtk_application_prefer_dark_theme(theme == Some(Dark))`，`None` ⇒ `false`；而 macOS 的 `set_ns_theme(None)` 是交回系统。另外 `WindowBuilder::theme()` 在 Linux 被 tao 完全忽略（只读 xdg portal） | `app_theme` 设 system + 系统深色，看滚动条/右键菜单/原生输入控件是否撞色 | 在 Linux 上把 `'system'` 解析成实际的 dark/light 再传给 `setTheme`（前端已有 `resolveTheme`） |
+| L8 | **翻译窗定位在 Wayland 失效**：`current_mouse_position()` 取不到就退回 `(0,0)`，`set_position` 在 Linux 最终走 `gtk_window_move`（Wayland 下大概率被忽略） | Wayland 下开「跟随鼠标」，看窗口落在哪 | 至少加一条「拿不到有效鼠标坐标就居中」的 fallback，别静默停在 `(0,0)` |
+| L9 | **`auto` 模式给 tesseract 多传两个空字符串参数**：`system_ocr.rs:132` 的 `args = ["", ""]`，实际执行 `tesseract <path> stdout "" ""`，位置参数会被当 config 文件名 | Linux 上用 `auto` 语言做系统 OCR，看是否报 config 读取错误 | 改成 `Vec<&str>`，`auto` 时不追加参数。注意它可能被误判成 "Language data not installed!"（`system_ocr.rs:157` 的 `contains("data")` 分支），把人引到错误方向 |
+| L10 | **托盘图标是 512×512 全彩 PNG**，另两端是 16+32 多帧 ico；libappindicator 会写盘再由面板缩放 | 看托盘图标是否发虚/占位偏大 | 换成 `icons/32x32.png` |
+| L11 | **AppStream 元数据从未被打包**，且 id（`com.verto.verto` vs 实际 `com.verto.desktop`）、launchable、版本（停在 3.0.7）三处都与实际不符 | `dpkg -L verto \| grep metainfo`；在 GNOME Software / KDE Discover 里看条目 | 通过 `bundle.linux.deb.files` 装到 `/usr/share/metainfo/`，并同步 id/launchable/release |
+
+## Windows
+
+| # | 存疑结论 | 怎么判定 | 若成立 |
+|---|---|---|---|
+| W1 | **抓图走 GDI BitBlt**：`xcap = "0.9"` 未启用非默认的 `wgc` feature（Windows.Graphics.Capture） | 对硬件解码的视频、全屏游戏、DRM 保护内容框选 OCR | 得到黑块 → Cargo.toml 给 xcap 打开 `features = ["wgc"]`（Win10 1903+） |
+| W2 | **热键「一失败即中断」**：`hotkey.rs` 的循环里 `register(...)?` 直接退出，而前端把非 macOS 的 Meta 键一律映射成 `Super`，Windows 上 `Win+X` 系大量被 Explorer 独占 | 把第一项（划词翻译）设成 `Super+X` 之类，看后面 3 个热键还能不能注册 | 循环内改为收集错误、逐项继续，通知里带上哪个热键失败 |
+| W3 | **注册成功但被系统吞掉时前端仍提示「设置成功」** | 录一个 `Super` 系组合，看提示与实际是否一致 | 录到 Super 时给平台相关的警示文案 |
+| W4 | **`cut_image` 越界**：`sub_image` 不做边界校验，`to_image()` 逐像素越界即 panic；入参来自前端 `imgWidth / screen.width` 的 DPI 换算，125%/150% 缩放下可能超出 1~2px | 在 125% 和 150% 缩放下反复框选到屏幕最右/最下边缘 | `cut_image` 改成返回 `Result` 并先 clamp |
+| W5 | **截图按「显示器坐标精确相等」匹配**：`screenshot.rs:29-32` 用 `find(m.x()==x && m.y()==y)`，而 xcap 取的是 `EnumDisplaySettings` 的 `dmPosition`，Tauri 用的是 `MONITORINFO.rcMonitor`，两个来源不同 | 混合 DPI 多屏下按 OCR 热键 | 「按了没反应」（Err 只落 console）→ 改成「包含鼠标点的显示器」判断，并给这条 Err 用户可见提示 |
+| W6 | **`recognize` 窗口缺 `set_skip_taskbar`**：translate 和 screenshot 都调了，recognize 没有 | 打开识别窗，看任务栏/Alt-Tab 里有没有它 | 补一次 `set_skip_taskbar(true)`，与 translate 对齐 |
+
+## macOS
+
+| # | 存疑结论 | 怎么判定 | 若成立 |
+|---|---|---|---|
+| M1 | **OCR sidecar 的 `chmod +x` 跑在 `tauri build` 之后**（`package.yml:214-215`），来不及进 bundle，只能靠运行期 chmod 兜底；走签名+公证路径时，往已签名 `.app` 内改文件权限会破坏 signature 封印 | **只在配了 `APPLE_CERTIFICATE` 等 secrets 时才会触发**。配好后出一次签名产物，装上、用系统 OCR、再重启应用看 Gatekeeper 是否拦 | 把 `chmod +x` 挪到 `tauri build` **之前**（或 `git update-index --chmod=+x`），删掉运行期兜底 |
+| M2 | **系统 OCR 结果缺中文去空格后处理**：Linux 处理 zh_cn/zh_tw，Windows 还多处理 `ja`，macOS 只 `trim()` —— 三端同输入不同输出，且无注释说明是刻意的 | 同一张中日文图在三端各做一次系统 OCR，比对结果里的空格 | 把去空格逻辑提到 switch 之外按 `lang` 统一处理 |
+| M3 | **截图无权限与用户取消无法区分**：macOS 走 `screencapture`，`.output()` 的返回被 `let _ =` 丢掉，退出码和 stderr 都不看；全仓唯一的权限检查是辅助功能，不覆盖屏幕录制 | 在系统设置里撤销 Verto 的屏幕录制权限，再按 OCR 热键 | 「什么都不发生」→ 补 `CGPreflightScreenCaptureAccess` 检查并弹引导 |
+| M4 | **翻译窗带原生最小化键但点了会先 blur 直接关窗**，按键语义与行为不符 | 点翻译窗的最小化按钮 | 给该窗口 `minimizable(false)` |
+| M5 | **首帧底色跟不上系统外观切换**：`SYSTEM_PREFERS_DARK` 是 `Lazy<bool>`，进程内只求值一次（注释里已承认要重启才更新） | `app_theme = system`，运行中切换系统深浅，看新建窗口首帧 | 一次约 1 帧的错色。优先级很低；要修就监听 `NSApplicationDidChangeEffectiveAppearance` 后失效 |
+
+## 三端共通
+
+| # | 存疑结论 | 怎么判定 | 若成立 |
+|---|---|---|---|
+| C1 | **TTS 整域只剩一个已下线的云服务**：`services/tts/index.jsx` 只导出 `lingva_tts`，而 `docs/upstream-service-status.md:12` 记录该代理已下线、改代码无法修复；全仓无任何系统语音合成（grep `speechSynthesis\|espeak\|SAPI\|AVSpeech\|say` 零命中）。且失败链完全静默：`lingva/index.jsx:17-20` 失败返回 `undefined`，`useVoice.jsx:14` 用的是无失败回调的老式 `decodeAudioData` | 三端各点一次「朗读」 | 无声音、无提示（预期就是这样，这条是**确认结论**而非排查）→ 要么补平台原生 TTS 后端（macOS `say`/AVSpeechSynthesizer、Windows SAPI、Linux `espeak-ng`/`spd-say`），要么先退一步用 WebView 的 `window.speechSynthesis`（Linux 的 WebKitGTK 需 speech-dispatcher，需实测） |
+| C2 | **`server.rs` 只绑 IPv4 回环**，且 `:58`/`:93` 两处 `unwrap` 一 panic 就打死唯一的 server 线程，此后所有外部调用静默失效直到重启 | (a) 用 `localhost:60828` 而非 `127.0.0.1:60828` 发请求（Windows 默认 hosts 常同时有 `::1`）；(b) 发一个非 UTF-8 body 或发完立刻断连，再试下一次外部调用 | 同时监听 `::1`，两处 `unwrap` 改成 `if let Err` + warn，`read_to_string` 换 `read_to_end` + `from_utf8_lossy` |
+| C3 | **插件二进制的跨端正确性完全甩给插件作者**：`run_binary` 不补 `.exe`、不 canonicalize、不补 Unix 可执行位，而 `current_dir` + 相对程序名在 Rust std 里明确是「平台特定且不稳定」 | 用一个 `run('./xxx')` 写相对路径的插件，在三端各跑一次 | mac/Linux 能跑、Windows 报找不到文件 → 把 `cmd_name` 显式 join 到 `plugin_path` 再传 `Command::new`，Windows 下自动补 `.exe`，Unix 下首次运行补 `0o755` |
+| C4 | **插件安装解压不恢复可执行位**：`zip.extract()` 只在 zip 条目带 Unix mode 时才 `set_permissions`，Windows 工具打的包通常不带 | 用一个在 Windows 上打包的跨平台 `.potext`，在 mac/Linux 装上并运行 | `Permission denied`（且错误信息看不出是权限问题）→ 解压后在 `#[cfg(unix)]` 下补 `0o755` |
+| C5 | **Win/Linux 安装包完全未签名**（macOS 有完整签名+公证分支）。不影响自动更新（updater 用的是独立的 minisign 密钥） | Windows 上装 NSIS 包 | SmartScreen「未知发布者」警告 → 若要消除，配 `certificateThumbprint` 或 `signCommand` + `timestampUrl`。**也可能是有意取舍，需产品确认** |
+
+---
+
+# 已排除的怀疑（不必再测）
+
+这些是审计中查证为**否**的结论，留档避免重复劳动：
+
+- **`osType` 不存在两套取值混用**。全库只有 `src/utils/env.ts:1` 一处 import
+  `@tauri-apps/plugin-os` 并做了归一化；26 处比较全用 `Darwin`/`Windows_NT`/`Linux`，
+  没有一处用 tauri 2 的 `macos`/`windows`/`linux`；`public/logo/` 下三个文件名也对得上。
+  **前端不存在「某端判断恒为 false」的静默失效。**
+  （唯一一处真混用在 `backup.rs:444-449` 的 `other => other`，让 Linux 落到小写
+  `linux`，只影响自动备份的文件名前缀，不影响跨端恢复。本次未改。）
+- **capabilities 没有任何 `platforms` 平台限制**。全仓只有一个 `migrated.json`，
+  `"windows": ["*"]` 是窗口 label 通配不是平台；遍历 ACL 清单全部插件，无一条
+  permission 带 `platforms` 约束 →「某个 invoke 只在某端被权限拒绝」这类问题
+  在本仓库不存在。除已修的 `read-text-file` 外，前端用到的每个插件命令都有权限覆盖。
+- **开机自启动、单实例三端都有真实实现**（autostart 2.5.1 走注册表 / LaunchAgent /
+  `~/.config/autostart` 并额外处理 AppImage 路径；single-instance 2.4.3 走
+  Windows / zbus DBus / Unix socket），不存在某端没编进去。
+- **三端安装包都真实产出并上传**，整个 workflow 零 `continue-on-error`，
+  每个 upload 都带 `if-no-files-found: error`。
+- **几处 `cfg(not(...))` 是正确的、不是漏端**：`set_shadow` 排除 Linux（上游只有
+  Win+mac 分支）、`set_tooltip` 跳过 Linux（gtk 后端是空实现）、`window-vibrancy`
+  不引入 Linux（该 crate 只有 macos/windows 两个后端）、macOS 走 `screencapture`
+  而无 screenshot 窗口是设计选择。这些代码注释与依赖源码一致。
+- **21 个翻译服务 + collection + 13 个云 OCR + qrcode/tesseract(WASM) 全平台无关**，
+  无 `osType` 分支、无外部进程。剪贴板三端一致（arboard 已开 `wayland-data-control`）。
+- **托盘点击事件配置项只对 Windows 可见**与后端 `#[cfg(target_os = "windows")]`
+  是成对的，Linux 属真实平台限制（libappindicator 不下发 click 事件，
+  `show_menu_on_left_click` 被上游忽略）。**macOS 技术上支持、疑似误藏**，
+  属产品判断而非缺陷。
