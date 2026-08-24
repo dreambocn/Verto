@@ -348,8 +348,8 @@ bind = ALT, C, exec, grim -g "$(slurp)" ~/.cache/com.verto.desktop/pot_screensho
 현재 웨이랜드Wayland에서 정확한 마우스 좌표를 얻을 수 없기 때문에 내부 구현이 제대로 작동하지 않습니다. 특정 데스크톱 환경/창 관리자의 경우 창 규칙을 설정하여 마우스 위치에 따른 창을 구현할 수 있습니다. 여기서는 하이프랜드Hyprland를 예로 들어보겠습니다:
 
 ```conf
-windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate) # Translation window floating
-windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate) # Translation window follows the mouse position.
+windowrulev2 = float, class:(verto), title:(Translate|Recognize|Screenshot) # Translation window floating
+windowrulev2 = move cursor 0 0, class:(verto), title:(Translate) # Translation window follows the mouse position.
 ```
 
 <div align="center">

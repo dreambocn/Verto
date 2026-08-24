@@ -346,8 +346,8 @@ bind = ALT, C, exec, grim -g "$(slurp)" ~/.cache/com.verto.desktop/pot_screensho
 由于目前 Verto 在 Wayland 下还无法获取到正确的鼠标坐标，所以内部的实现无法工作。 对于某些桌面环境/窗口管理器，可以通过设置窗口规则来实现窗口跟随鼠标位置，这里以 Hyprland 为例：
 
 ```conf
-windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate) # Translation window floating
-windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate) # Translation window follows the mouse position.
+windowrulev2 = float, class:(verto), title:(Translate|Recognize|Screenshot) # Translation window floating
+windowrulev2 = move cursor 0 0, class:(verto), title:(Translate) # Translation window follows the mouse position.
 ```
 
 <div align="center">

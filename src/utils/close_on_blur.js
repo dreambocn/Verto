@@ -2,6 +2,8 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { listen } from '@tauri-apps/api/event';
 import { info } from '@tauri-apps/plugin-log';
 
+import { osType } from './env';
+
 const appWindow = getCurrentWebviewWindow();
 
 // 「失焦即关窗」的监听机制。翻译窗和识别窗原来各抄了一份，两份已经跑偏：
@@ -41,10 +43,24 @@ export function createCloseOnBlur({ delay, log = false }) {
         trace('Focus');
         cancel('Cancel Close');
     });
-    void listen('tauri://move', () => {
-        trace('Move');
-        cancel('Cancel Close');
-    });
+    // move 取消只挂非 Linux。
+    //
+    // 它存在的唯一理由是上面那条 Windows 拖窗 blur→focus 的绕行；而在持续投递 move
+    // 事件的 Wayland 合成器（Hyprland，上游 #596）上，它会把 blurTimeout 反复取消，
+    // 让「失焦自动关闭」永不触发。上游为此留了 patches/hyprland.patch 让用户手工打，
+    // 但那个补丁指向的是重构前的 Translate/index.jsx，早就 apply 不上了，等于 Linux
+    // 用户一直没有这个修复。
+    //
+    // 代价：Linux 上如果某个合成器拖窗时也会先 blur，窗口会在拖动中被关掉。真遇到就
+    // 把这里的条件放开，别去改 blur 的防抖时长。
+    // osType 在此之前已由 main.jsx 的 initEnv() 同步赋值（plugin-os 的 type() 是同步
+    // 函数），窗口模块是动态 import 之后才执行到这里的。
+    if (osType !== 'Linux') {
+        void listen('tauri://move', () => {
+            trace('Move');
+            cancel('Cancel Close');
+        });
+    }
 
     return {
         // 重新挂上失焦关窗（取消置顶时用）

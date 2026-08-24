@@ -348,8 +348,8 @@ Due to the current inability of Verto to obtain accurate mouse coordinates under
 For certain desktop environments/window managers, it is possible to achieve window following mouse position by setting window rules. Here we take Hyprland as an example:
 
 ```conf
-windowrulev2 = float, class:(verto), title:(Translator|OCR|PopClip|Screenshot Translate) # Translation window floating
-windowrulev2 = move cursor 0 0, class:(verto), title:(Translator|PopClip|Screenshot Translate) # Translation window follows the mouse position.
+windowrulev2 = float, class:(verto), title:(Translate|Recognize|Screenshot) # Translation window floating
+windowrulev2 = move cursor 0 0, class:(verto), title:(Translate) # Translation window follows the mouse position.
 ```
 
 <div align="center">
