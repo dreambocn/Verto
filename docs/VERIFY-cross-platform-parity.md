@@ -284,6 +284,43 @@ Wayland primary-selection，一条路走不通就返回空串，调用方只收�
    期望：**设置窗口被带到最前**。改之前只弹一条通知，什么窗口都不出来。
 3. 三端各做一次。Linux 上这条最关键（它是托盘和热键都失效时的最后入口）。
 
+## 10. 复用窗口被钉在旧桌面（macOS Space / Linux 工作区）
+
+✅ **macOS 已实测通过（2026-08-25，本机）**；🔴 **Linux 必测**；Windows 无此代码路径。
+
+`translate` / `recognize` / `screenshot` 关闭时只 hide 不 destroy（`REUSABLE_WINDOWS`），
+而 macOS 的 `NSWindow` 默认被绑在它上次显示时所在的那个 Space 上。位置计算本身没问题
+（`translate_window_position` 用的是鼠标所在屏），但 `show()` 只是 orderFront，窗口会
+被摆回原来那个桌面 —— 表现为「划词弹窗永远出现在另一个桌面」。
+
+修法分两层：
+
+- 建窗时 `visible_on_all_workspaces(true)`。tao 在 macOS 上落
+  `NSWindowCollectionBehavior::CanJoinAllSpaces`、Linux 上走窗管的 stick 请求，
+  Windows 未实现（`tao/src/window.rs:1227` 只在 macos/linux 分支调用，其余平台空操作）。
+- macOS 额外补 `FullScreenAuxiliary`（tao 没暴露这一位，靠 `ns_window()` 自己改
+  `collectionBehavior`），并把「失焦即关」的瞬态弹窗层级提到 floating —— 全屏窗口与
+  普通窗口同在 Normal 层，不浮上去会被压住。见 `window.rs` 的 `allow_over_fullscreen`
+  与 `transient_popup`。
+
+测法：
+
+1. **macOS 普通多桌面**：桌面 1 划词翻译一次 → 切到桌面 2 → 再划词。
+   期望：窗口出现在**桌面 2**。改之前出现在桌面 1，或整个桌面被切走。
+2. **macOS 全屏应用**：进入某个 app 的全屏，划词翻译。
+   期望：弹窗压在全屏内容之上。仍不显示的话，下一级手段是把层级从 `floating` 提到
+   `statusBar`（`set_always_on_top` 给不到，需要自己设 `NSWindow.level`）。
+3. **macOS 回归**：翻译窗点击别处仍自动关闭（提层不影响失焦关闭）；图钉置顶/取消置顶正常；
+   把「关闭窗口后」改成**立即销毁**后行为不变（这条路径每次新建窗口，本来就没这个 bug ——
+   也正是当初用来反证「问题出在复用而不是定位」的判据）。
+4. **Linux 必测**：启动应用后**不要**马上 OCR，先切到另一个工作区，再按 OCR 热键。
+   期望：全屏截图遮罩出现在**当前工作区**。改之前预热的遮罩窗口（`precreate_screenshot_window`
+   在启动时就建好并隐藏）被钉在启动时那个工作区，表现为按了热键没反应。
+   X11 和 Wayland 各测一次：这一位在 Linux 上靠窗管的 stick 支持，Wayland 下有失败可能。
+5. **Linux 回归**：翻译窗弹出后切换工作区，窗口会跟着走（sticky 的预期行为）。
+   若某个合成器把 sticky 窗口画到了所有工作区的最上层造成干扰，处置方向是把
+   `visible_on_all_workspaces` 收窄到 macOS，Linux 改回默认 —— 代价是 Linux 退回原状。
+
 ---
 
 # 第二部分：待定性的存疑结论
