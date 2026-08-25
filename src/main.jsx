@@ -8,7 +8,7 @@ import { initStore, loadConfigSnapshot, readConfigSync, startConfigWatch } from 
 import { applyFont, applyThemeClass } from './utils/appearance';
 import { prefetchInitialText } from './utils/tauri-commands';
 import { WINDOW_LOADERS } from './window/loaders';
-import { initEnv } from './utils/env';
+import { initEnv, isPrecreatedWindow } from './utils/env';
 import { initI18n } from './i18n';
 import App from './App';
 
@@ -31,7 +31,9 @@ const windowLabel = getCurrentWebviewWindow().label;
 WINDOW_LOADERS[windowLabel]?.()?.catch((e) => console.error('prefetch window chunk failed:', e));
 // 只有翻译窗口用得上，而划词并行建窗时这个调用会一直等到取词落定（见 cmd::get_text），
 // 别让其它窗口白占一个阻塞线程池的槽位。
-if (windowLabel === 'translate') {
+// 预热建出来的窗口要跳过：拉取的回调就是窗口的显示入口（见 SourceArea），预热窗口背后
+// 没有用户请求，不跳过的话启动一两秒后会凭空弹出一个空翻译窗。
+if (windowLabel === 'translate' && !isPrecreatedWindow()) {
     prefetchInitialText();
 }
 const envReady = initEnv();

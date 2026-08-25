@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -31,6 +32,43 @@ use tauri::WebviewWindowBuilder;
 /// WebView 实测约 2 秒；改为复用 + 前端监听 new_screenshot 重取图（见
 /// Screenshot/index.jsx），其余窗口（config / updater）保持"关闭即销毁"。
 const REUSABLE_WINDOWS: [&str; 3] = ["translate", "recognize", "screenshot"];
+
+/// 建这一次窗是谁要的。
+///
+/// 预热窗口背后**没有用户请求**：它不该自己显示，也不该被首屏兜底弹出来。这个区别
+/// 以前靠"往 HIDDEN_SINCE 里塞个 key 顺带把兜底挡掉"实现，属于借别人的簿记做自己的
+/// 事；现在直接写在类型里。
+#[derive(PartialEq, Clone, Copy)]
+enum BuildIntent {
+    /// 用户请求触发（热键 / 托盘 / HTTP 接口）
+    OnDemand,
+    /// 启动预热，背后没有用户请求
+    Precreate,
+}
+
+/// 预热建出来、还没被真正用过的窗口。
+///
+/// 预热时故意不挂首屏兜底（那个窗口本来就该一直隐藏），但前端要是起不来，用户按热键
+/// 会永远没反应、连 Inspect Element 都没得点 —— 所以第一次被真正唤起时要把兜底补上，
+/// 这个集合就是那个"欠着一次兜底"的账。
+static PRECREATED: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
+
+/// 注入给预热窗口的标记。
+///
+/// 翻译窗前端的启动链末端会拉一次待翻译文本，**并在那个回调里把窗口显示出来**
+/// （见 main.jsx 的 prefetchInitialText 与 SourceArea 取初始文本的 effect）—— 那是为
+/// "用户按了热键才建窗"设计的通路。预热窗口没有这个前提，不跳过的话启动一两秒后会凭空
+/// 弹出一个空翻译窗（实测在 t=1000~1750ms 变可见，随前端加载快慢浮动）。
+///
+/// initialization_script 在全局对象建好、文档解析之前执行，main.jsx 一进来就读得到，
+/// 不存在竞态。
+const PRECREATE_MARKER: &str = "window.__VERTO_PRECREATED__ = true;";
+
+/// 这个窗口要不要挂首屏兜底。截图窗除外：它在框选完成后会主动 hide 再做裁剪，
+/// 而且首次显示要等截图图片 onLoad，超时判断不适用。
+fn wants_show_fallback(label: &str) -> bool {
+    label != "screenshot"
+}
 
 /// 挂系统毛玻璃的窗口。翻译 / 识别窗口不在内：它们弹出频繁，半透明会压低译文可读性，
 /// 而且 macOS 上要靠不透明底色防首帧白闪，见 theme_background_color。
@@ -674,12 +712,18 @@ fn build_window(
     label: &str,
     title: &str,
     geometry: Option<InitialGeometry>,
+    intent: BuildIntent,
 ) -> (WebviewWindow, WindowState) {
     let app_handle = APP.get().unwrap();
     let (window, state) = match app_handle.get_webview_window(label) {
         Some(v) => {
             info!("Window existence: {}", label);
             mark_window_active(label);
+            // 预热窗口第一次被真正唤起：把当时故意没挂的首屏兜底补上。只有
+            // wants_show_fallback 的 label 会被登记，这里不必再判一次。
+            if intent == BuildIntent::OnDemand && PRECREATED.lock().unwrap().remove(label) {
+                schedule_show_fallback(&v);
+            }
             if v.is_visible().unwrap_or(true) {
                 // 建窗阶段一律不碰焦点，聚焦交给调用方，理由见 focus_if_visible
                 (v, WindowState::Visible)
@@ -717,6 +761,10 @@ fn build_window(
 
             if let Some((w, h)) = size {
                 builder = builder.inner_size(w, h);
+            }
+
+            if intent == BuildIntent::Precreate {
+                builder = builder.initialization_script(PRECREATE_MARKER);
             }
 
             // 复用型窗口关闭时只 hide 不 destroy，而 macOS 的 NSWindow 默认被钉在它上次
@@ -757,14 +805,19 @@ fn build_window(
                 allow_over_fullscreen(&window);
             }
 
-            if label != "screenshot" {
+            if wants_show_fallback(label) {
                 // Tauri v2 内置窗口阴影（Windows/macOS 生效，Linux 无操作）
                 #[cfg(not(target_os = "linux"))]
                 let _ = window.set_shadow(true);
 
-                // 截图窗口不挂兜底：它在框选完成后会主动 hide 再做裁剪，
-                // 而且首次显示要等截图图片 onLoad，超时判断不适用。
-                schedule_show_fallback(&window);
+                // 预热窗口本来就该一直隐藏，兜底显示对它没有意义；等它第一次被真正
+                // 唤起时再补（见 PRECREATED）。
+                match intent {
+                    BuildIntent::OnDemand => schedule_show_fallback(&window),
+                    BuildIntent::Precreate => {
+                        PRECREATED.lock().unwrap().insert(label.to_string());
+                    }
+                }
             }
 
             if REUSABLE_WINDOWS.contains(&label) {
@@ -814,7 +867,12 @@ fn build_window(
 }
 
 pub fn config_window() {
-    let (window, state) = build_window("config", "Config", Some(centered_geometry((800.0, 600.0))));
+    let (window, state) = build_window(
+        "config",
+        "Config",
+        Some(centered_geometry((800.0, 600.0))),
+        BuildIntent::OnDemand,
+    );
     set_or_warn(
         &window,
         "set_min_size",
@@ -888,7 +946,7 @@ fn translate_window_position(
 
 /// 取到（或建出）翻译窗口并摆到位。聚焦交给调用方（见 focus_if_visible）—— 划词翻译
 /// 要等取词结束才能碰焦点，其余入口拿到窗口就能直接聚焦。
-fn translate_window() -> (WebviewWindow, WindowState) {
+fn translate_window(intent: BuildIntent) -> (WebviewWindow, WindowState) {
     let mouse = current_mouse_position();
     // 先把几何算好再建窗，让窗口一次性落到最终位置和尺寸。这里不能靠
     // window.current_monitor()：窗口还没建出来，而且复用的窗口可能还停在别的屏上。
@@ -900,6 +958,7 @@ fn translate_window() -> (WebviewWindow, WindowState) {
         "translate",
         "Translate",
         Some(InitialGeometry { position, size }),
+        intent,
     );
     // 已经在屏幕上的窗口保持原位，只把新文本推过去
     if state == WindowState::Visible {
@@ -923,17 +982,18 @@ fn translate_window() -> (WebviewWindow, WindowState) {
 /// 或立刻（立即销毁）被回收，白建一次、白占一段内存 —— 用户选那两项本来就是不要常驻
 /// WebView 的意思。
 ///
-/// 建完立刻登记待回收，这一步同时把首屏兜底挡掉：schedule_show_fallback 会在 3 秒后把
-/// 「还不可见」的翻译窗口强行显示出来（那是给前端起不来兜底的），而预热窗口本来就该一直
-/// 隐藏 —— HIDDEN_SINCE 里有这个 label 时兜底会自己退出。永久保留模式下回收线程只是周期性
-/// 醒来看一眼，不会真的销毁（见 KeepAliveMode::Forever）；用户中途改成销毁时它能立刻接上。
+/// BuildIntent::Precreate 负责两件事：给前端注入跳过"启动即显示"的标记，以及不挂首屏
+/// 兜底（欠的那次兜底记在 PRECREATED 上，第一次真正唤起时补）。
+///
+/// 建完再登记待回收：永久保留模式下回收线程只是周期性醒来看一眼、不会真销毁
+/// （见 KeepAliveMode::Forever），用户中途改成销毁时它能立刻接上。
 pub fn precreate_translate_window() {
     if keep_alive_mode() != KeepAliveMode::Forever {
         return;
     }
     // 走正常的建窗路径，预热的和热键唤起拿到的是同一份窗口。位置按当下鼠标算，窗口不可见、
     // 下次唤起还会按新的鼠标位置重摆（state == Restored 分支），算在哪儿都不影响观感。
-    let (window, _) = translate_window();
+    let (window, _) = translate_window(BuildIntent::Precreate);
     hide_and_schedule_reclaim(&window);
 }
 
@@ -1100,7 +1160,7 @@ pub fn selection_translate() {
     // 非主线程建窗是支持的：tauri-runtime-wry 的 send_user_message 会把请求投递给
     // 事件循环并等回执（剪贴板监听那条路径本来就是这么建窗的）。
     spawn_once(&SELECTION_IN_FLIGHT, || {
-        let (window, state) = translate_window();
+        let (window, state) = translate_window(BuildIntent::OnDemand);
 
         let text = selection_text();
         if !text.trim().is_empty() {
@@ -1124,7 +1184,7 @@ fn dispatch_translate(payload: &str, recenter: bool) {
     let state: tauri::State<StringWrapper> = app_handle.state();
     state.0.lock().unwrap().replace_range(.., payload);
 
-    let (window, window_state) = translate_window();
+    let (window, window_state) = translate_window(BuildIntent::OnDemand);
     focus_if_visible(&window, window_state);
     // 「跟随鼠标」模式下，输入翻译不该跟着鼠标跑，居中更合适
     if recenter && translate_window_position_type() == "mouse" {
@@ -1151,7 +1211,8 @@ pub fn recognize_window() {
     let size = (width as f64, height as f64);
 
     // 识别窗口居中显示。同样先算好几何再建窗，避免先落在屏幕角上再 center 的中间态。
-    let (window, state) = build_window("recognize", "Recognize", Some(centered_geometry(size)));
+    let (window, state) =
+        build_window("recognize", "Recognize", Some(centered_geometry(size)), BuildIntent::OnDemand);
     if state == WindowState::Restored {
         let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
         let _ = window.center();
@@ -1174,8 +1235,8 @@ static SCREENSHOT_PENDING: AtomicBool = AtomicBool::new(false);
 
 /// 建（或复用）截图窗口。新建时重置就绪标记，并挂上就绪监听负责补发取图请求。
 #[cfg(not(target_os = "macos"))]
-fn build_screenshot_window() -> (WebviewWindow, WindowState) {
-    let (window, state) = build_window("screenshot", "Screenshot", None);
+fn build_screenshot_window(intent: BuildIntent) -> (WebviewWindow, WindowState) {
+    let (window, state) = build_window("screenshot", "Screenshot", None, intent);
     if state == WindowState::Created {
         SCREENSHOT_READY.store(false, Ordering::SeqCst);
         // 上一个窗口被回收时可能留下没兑现的取图请求；不清掉的话新窗口一就绪就会
@@ -1207,7 +1268,7 @@ fn request_new_screenshot(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn screenshot_window() -> WebviewWindow {
     // 截图窗口随后要 set_fullscreen，初始几何交给默认值即可
-    let (window, state) = build_screenshot_window();
+    let (window, state) = build_screenshot_window(BuildIntent::OnDemand);
     focus_if_visible(&window, state);
 
     set_or_warn(&window, "set_skip_taskbar", window.set_skip_taskbar(true));
@@ -1243,7 +1304,7 @@ pub fn precreate_screenshot_window() {
         }
         // 走 build_screenshot_window 而不是裸 build_window：预热窗口同样要挂就绪
         // 监听，否则首次 OCR 的取图事件会在前端挂载前发出去而丢掉。
-        let (window, _) = build_screenshot_window();
+        let (window, _) = build_screenshot_window(BuildIntent::Precreate);
         // 回收时长/模式跟随「关窗行为」配置（window_keep_alive_mode / _timeout）：
         // timeout 模式闲置到点回收，forever 模式常驻，immediate 模式上面已跳过
         hide_and_schedule_reclaim(&window);
@@ -1316,7 +1377,12 @@ pub fn ocr_translate() {
 
 #[tauri::command(async)]
 pub fn updater_window() {
-    let (window, state) = build_window("updater", "Updater", Some(centered_geometry((600.0, 400.0))));
+    let (window, state) = build_window(
+        "updater",
+        "Updater",
+        Some(centered_geometry((600.0, 400.0))),
+        BuildIntent::OnDemand,
+    );
     set_or_warn(
         &window,
         "set_min_size",

@@ -31,3 +31,15 @@ export async function initEnv(): Promise<void> {
 export function hasWindowBlur(): boolean {
     return osType === 'Darwin' || osType === 'Windows_NT';
 }
+
+/**
+ * 本窗口是不是 Rust 侧预热建出来的（标记由 window.rs 的 PRECREATE_MARKER 注入，
+ * 在文档解析之前就挂在 window 上，读它不存在竞态）。
+ *
+ * 预热窗口背后**没有用户请求**，所以不能走"启动即拉取待翻译文本、并在回调里显示窗口"
+ * 那条通路 —— 那是为「用户按了热键才建窗」设计的。真正的文本一律走 new_text 事件，
+ * 而预热窗口的 listener 早在任何热键之前就挂好了，不需要那次拉取兜。
+ */
+export function isPrecreatedWindow(): boolean {
+    return (window as unknown as { __VERTO_PRECREATED__?: boolean }).__VERTO_PRECREATED__ === true;
+}

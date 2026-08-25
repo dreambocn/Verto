@@ -13,6 +13,7 @@ import { HiTranslate } from 'react-icons/hi';
 import { LuDelete } from 'react-icons/lu';
 import { atom, useAtom } from 'jotai';
 import { getBase64, takeInitialText } from '../../../../utils/tauri-commands';
+import { isPrecreatedWindow } from '../../../../utils/env';
 import { getServiceName, getServiceSouceType, ServiceSourceType } from '../../../../utils/service_instance';
 import { useConfig, useSyncAtom, useVoice, useToastStyle } from '../../../../hooks';
 import { invoke_plugin } from '../../../../utils/invoke_plugin';
@@ -227,6 +228,11 @@ export default function SourceArea(props) {
             hideWindow !== null
         ) {
             initialTextTakenRef.current = true;
+            // 预热建出来的窗口背后没有用户请求，而 handleNewText 就是窗口的显示入口 ——
+            // 整段跳过，等真正的 new_text 事件（listener 在上面那个 effect 里已挂好）。
+            if (isPrecreatedWindow()) {
+                return;
+            }
             takeInitialText().then(
                 (v) => {
                     handleNewText(v);
