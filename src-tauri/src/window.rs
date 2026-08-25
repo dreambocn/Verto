@@ -242,11 +242,10 @@ fn window_hidden_by_config(label: &str) -> bool {
 
 /// 这个弹窗是不是「失焦即关」的瞬态窗口。
 ///
-/// macOS 上决定要不要把它浮到全屏窗口之上（见 build_window 尾部）：失焦就关的窗口在
-/// 失焦那一刻已经没了，层级高低观察不到；而关掉失焦自动关闭的用户要的是一个常驻窗口，
-/// 置顶与否该由他自己的置顶开关说话，不该被这里悄悄改掉。
+/// 决定要不要把它浮到全屏窗口之上（见 build_window 尾部）：失焦就关的窗口在失焦那一刻
+/// 已经没了，层级高低观察不到；而关掉失焦自动关闭的用户要的是一个常驻窗口，置顶与否该由
+/// 他自己的置顶开关说话，不该被这里悄悄改掉。
 /// 默认值与前端 useConfig 对齐：翻译窗默认开、识别窗默认关。
-#[cfg(target_os = "macos")]
 fn transient_popup(label: &str) -> bool {
     let (key, default) = match label {
         "translate" => ("translate_close_on_blur", true),
@@ -285,6 +284,92 @@ fn allow_over_fullscreen(window: &WebviewWindow) {
                 | NSWindowCollectionBehavior::FullScreenAuxiliary,
         );
     });
+}
+
+/// Windows：COM 必须按线程初始化，而建窗是托盘 / 快捷键 / HTTP server 线程发起的
+/// （取词那条路每次还是新线程，见 spawn_once）。thread_local 守卫保证每线程只初始化
+/// 一次，线程退出时 CoUninitialize —— 与 tao 自己的 com_initialized 同一个写法。
+#[cfg(windows)]
+fn com_initialized() {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+    thread_local! {
+        static COM: ComGuard =
+            ComGuard(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok());
+    }
+    COM.with(|_| {});
+}
+
+/// Windows：把复用的窗口挪到当前虚拟桌面。
+///
+/// Windows 没有「窗口出现在所有虚拟桌面」这种能力，tao 的 visible_on_all_workspaces
+/// 在这一端也没有实现（`tao/src/window.rs:1227` 只在 macos/linux 分支调用），所以只能
+/// 每次唤起时搬一次，走公开的 IVirtualDesktopManager。
+///
+/// 「当前是哪个桌面」没有公开 API 能直接问，只能借前台窗口反查 GetWindowDesktopId。
+/// 这要求调用发生在 Verto 被激活之前 —— build_window 全程不碰焦点（见 focus_if_visible），
+/// 此刻的前台窗口还是用户正在用的那个 app，必然在当前桌面上。
+///
+/// 任何一步失败都只记日志：退化成改造前的行为（窗口留在原桌面），不是崩。
+#[cfg(windows)]
+fn move_to_current_desktop(window: &WebviewWindow) {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+    use windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    let label = window.label();
+    let hwnd = match window.hwnd() {
+        Ok(hwnd) => hwnd,
+        Err(e) => {
+            warn!("Failed to get hwnd of {}: {}", label, e);
+            return;
+        }
+    };
+    com_initialized();
+    unsafe {
+        let manager: IVirtualDesktopManager =
+            match CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_ALL) {
+                Ok(manager) => manager,
+                Err(e) => {
+                    warn!("Failed to create IVirtualDesktopManager: {}", e);
+                    return;
+                }
+            };
+        match manager.IsWindowOnCurrentVirtualDesktop(hwnd) {
+            // 已经在当前桌面，绝大多数调用走这一条，后面两次 COM 调用都省掉
+            Ok(on_current) if on_current.0 != 0 => return,
+            Ok(_) => {}
+            Err(e) => {
+                warn!("IsWindowOnCurrentVirtualDesktop failed on {}: {}", label, e);
+                return;
+            }
+        }
+        let foreground = GetForegroundWindow();
+        // 前台窗口是自己（窗口还停在别的桌面上却握着焦点），或者当前桌面上什么都没有，
+        // 反查出来的桌面就不可信，宁可不搬
+        if foreground.is_invalid() || foreground == hwnd {
+            warn!("No usable foreground window to resolve current desktop for {}", label);
+            return;
+        }
+        let desktop = match manager.GetWindowDesktopId(foreground) {
+            Ok(desktop) => desktop,
+            Err(e) => {
+                warn!("GetWindowDesktopId failed: {}", e);
+                return;
+            }
+        };
+        if let Err(e) = manager.MoveWindowToDesktop(hwnd, &desktop) {
+            warn!("MoveWindowToDesktop failed on {}: {}", label, e);
+        }
+    }
 }
 
 /// 安排首屏显示兜底。只在窗口新建时挂一次。
@@ -638,8 +723,8 @@ fn build_window(
             // 显示时所在的那个 Space（虚拟桌面）上：切到另一个桌面再按热键，位置算的是
             // 鼠标所在屏没错，show() 却把窗口摆回了原来那个桌面，看上去就是"弹窗永远在
             // 另一个桌面"。加入所有 Space 让复用的窗口跟着当前桌面走。tao 在 macOS 上
-            // 映射为 CanJoinAllSpaces、Linux 上走窗管的 stick 请求，Windows 没有对应
-            // 能力（tao 只在 macos/linux 分支实现，其余平台是空操作）。
+            // 映射为 CanJoinAllSpaces、Linux 上走窗管的 stick 请求；Windows 这一端 tao
+            // 没实现，改由 move_to_current_desktop 每次唤起时搬一次。
             if REUSABLE_WINDOWS.contains(&label) {
                 builder = builder.visible_on_all_workspaces(true);
             }
@@ -705,11 +790,22 @@ fn build_window(
         }
     };
 
-    // 全屏应用独占的 Space 里，全屏窗口和普通窗口同在 Normal 层级，弹窗不浮到它上面
-    // 就会被压住 —— 进得去（FullScreenAuxiliary）和看得见是两件事。只对失焦即关的
-    // 瞬态弹窗提层，理由见 transient_popup。已经在屏幕上的窗口不动：用户可能刚用标题栏
-    // 的图钉取消了置顶。
-    #[cfg(target_os = "macos")]
+    // Windows 的虚拟桌面只能搬，不能像另两端那样"待在所有桌面上"。这里刻意不看 state：
+    // 窗口停在别的桌面时 is_visible() 仍然是 true，而那正是最该搬的情形 —— 不搬的话
+    // 紧随其后的 set_focus（见 focus_if_visible）会把用户整个切到那个桌面去。
+    #[cfg(windows)]
+    if REUSABLE_WINDOWS.contains(&label) {
+        move_to_current_desktop(&window);
+    }
+
+    // 全屏应用之上：macOS 的全屏应用独占一个 Space，弹窗必须浮到全屏窗口之上才看得见
+    // （两者默认同在 Normal 层，FullScreenAuxiliary 只解决"进得去"）；Windows / Linux
+    // 的全屏窗口就在当前桌面里，弹窗被激活后本来就在最前，只有全屏窗口自己置顶（游戏、
+    // 播放器）时才需要这一层。
+    // 只对失焦即关的瞬态弹窗提层，理由见 transient_popup。已经在屏幕上的窗口不动：
+    // 用户可能刚用标题栏的图钉取消了置顶。
+    // Linux Wayland 没有 keep_above 对应的协议，set_always_on_top 会失败，set_or_warn
+    // 记一行日志后退化成不置顶，那边靠合成器窗口规则兜（见 README 的 windowrulev2）。
     if state != WindowState::Visible && transient_popup(label) {
         set_or_warn(&window, "set_always_on_top", window.set_always_on_top(true));
     }

@@ -71,7 +71,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 window-vibrancy = "0.6"
 
 [target.'cfg(windows)'.dependencies]
-windows = {version="0.58.0",features= ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Graphics_Imaging", "Media_Ocr", "Foundation", "Globalization", "Storage", "Storage_Streams"] }
+# Win32_UI_Shell + Win32_System_Com 是给 IVirtualDesktopManager 用的：Windows 没有
+# "窗口待在所有虚拟桌面"的能力，只能每次唤起时把窗口搬到当前桌面，
+# 见 window.rs 的 move_to_current_desktop。
+windows = {version="0.58.0",features= ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_System_Com", "Win32_Foundation", "Graphics_Imaging", "Media_Ocr", "Foundation", "Globalization", "Storage", "Storage_Streams"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 #openssl
