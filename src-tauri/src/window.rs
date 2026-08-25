@@ -587,6 +587,16 @@ fn build_window(
                 builder = builder.inner_size(w, h);
             }
 
+            // 复用型窗口关闭时只 hide 不 destroy，而 macOS 的 NSWindow 默认被钉在它上次
+            // 显示时所在的那个 Space（虚拟桌面）上：切到另一个桌面再按热键，位置算的是
+            // 鼠标所在屏没错，show() 却把窗口摆回了原来那个桌面，看上去就是"弹窗永远在
+            // 另一个桌面"。加入所有 Space 让复用的窗口跟着当前桌面走。tao 在 macOS 上
+            // 映射为 CanJoinAllSpaces、Linux 上走窗管的 stick 请求，Windows 没有对应
+            // 能力（tao 只在 macos/linux 分支实现，其余平台是空操作）。
+            if REUSABLE_WINDOWS.contains(&label) {
+                builder = builder.visible_on_all_workspaces(true);
+            }
+
             #[cfg(target_os = "macos")]
             {
                 builder = builder
