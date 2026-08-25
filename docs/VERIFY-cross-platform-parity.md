@@ -366,6 +366,48 @@ Wayland primary-selection，一条路走不通就返回空串，调用方只收�
 - Linux：只过了 macOS 侧编译。本次对 Linux 唯一的新增是提层那一句，类型上与 macOS 同构，
   但行为（stick + keep_above 在各合成器上的支持度）未验证。
 
+## 11. 「关窗行为 = 永久保留」时启动预热翻译窗口
+
+✅ **macOS 已实测通过（2026-08-25，dev 构建）**；🟡 **Windows / Linux 建议各测一次**。
+
+预热本身是平台无关的（配置门槛 + `initialization_script` 注入 + 前端跳过一段启动逻辑），
+没有任何 `#[cfg]` 分支，所以三端行为应当一致；列在这里是因为它牵动的是**启动路径**，
+一旦出错的表现是"每次开机都凭空弹一个空翻译窗"，很显眼。
+
+背景（这个坑值得留档，因为第一次归因归错了）：翻译窗前端的启动链末端会拉一次待翻译
+文本，**窗口的显示就挂在那个回调上**（`main.jsx` 的 `prefetchInitialText` →
+`SourceArea` 取初始文本的 effect → `handleNewText`）。那是为「用户按了热键才建窗」
+设计的通路；预热窗口背后没有用户请求，却照样走一遍，于是启动一两秒后自己弹出来。
+
+一开始误判成 Rust 侧的 3 秒首屏兜底（`schedule_show_fallback`）。加可见性探针后被推翻：
+窗口在 **t=1000~1750ms** 就变可见（随前端加载快慢浮动，不是固定 3 秒），而兜底的
+`forcing show` 日志从未出现。排除过程：`setCollectionBehavior` 前后都 `visible=false`；
+跳过 Rust 侧和前端的 `setAlwaysOnTop` 后照旧弹出。**教训：3 秒 vs 1~1.75s 这个时间差
+一开始就该引起怀疑，"看起来像兜底"不等于是兜底。**
+
+现在的机制是 `BuildIntent { OnDemand, Precreate }`：Precreate 注入
+`window.__VERTO_PRECREATED__`，前端据此跳过那条通路；首屏兜底只对 OnDemand 挂，
+预热欠的那次记在 `PRECREATED` 里、第一次真正唤起时补上。
+
+测法（三端相同）：
+
+1. 设置里把「关窗行为」选成**永久保留**，重启应用。
+   期望：启动后**不出现任何窗口**，一直等到你按热键。日志里应有
+   `Creating new window: translate`（证明预热真的跑了），且**没有**
+   `Window translate still hidden after 3s, forcing show`。
+2. 紧接着按划词热键。期望：秒开（日志是 `Window existence: translate`，说明复用了预热
+   那份 WebView，没有约 2 秒的冷启动），文本正常送进去。
+3. 把「关窗行为」改成**延时销毁**或**立即销毁**，重启。
+   期望：启动时**没有** `Creating new window: translate`（预热只在永久保留时做）。
+4. 反例回归（验证兜底没被改坏）：正常按热键触发翻译，把 `SourceArea` 的前端逻辑弄坏
+   （或断开 devUrl）模拟"前端起不来"。期望 3 秒后仍出现 `forcing show` 并弹出窗口 ——
+   这是异常提示路径，不能因为预热改造被一并禁掉。
+
+### 本条的验证边界
+
+- macOS：第 1、2 步实测通过（窗口计数连续 10 秒恒为 0；随后三个入口都正常）。第 3、4 步未测。
+- Windows / Linux：未测。代码无平台分支，但启动路径值得各跑一次第 1、2 步。
+
 ---
 
 # 第二部分：待定性的存疑结论
