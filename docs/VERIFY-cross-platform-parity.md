@@ -284,24 +284,33 @@ Wayland primary-selection，一条路走不通就返回空串，调用方只收�
    期望：**设置窗口被带到最前**。改之前只弹一条通知，什么窗口都不出来。
 3. 三端各做一次。Linux 上这条最关键（它是托盘和热键都失效时的最后入口）。
 
-## 10. 复用窗口被钉在旧桌面（macOS Space / Linux 工作区）
+## 10. 复用窗口被钉在旧桌面（macOS Space / Windows 虚拟桌面 / Linux 工作区）
 
-✅ **macOS 已实测通过（2026-08-25，本机）**；🔴 **Linux 必测**；Windows 无此代码路径。
+✅ **macOS 已实测通过（2026-08-25，本机）**；🔴 **Windows 必测**；🔴 **Linux 必测**。
 
 `translate` / `recognize` / `screenshot` 关闭时只 hide 不 destroy（`REUSABLE_WINDOWS`），
 而 macOS 的 `NSWindow` 默认被绑在它上次显示时所在的那个 Space 上。位置计算本身没问题
 （`translate_window_position` 用的是鼠标所在屏），但 `show()` 只是 orderFront，窗口会
 被摆回原来那个桌面 —— 表现为「划词弹窗永远出现在另一个桌面」。
 
-修法分两层：
+三端各自的实现（能力天然不齐，落点不同）：
 
-- 建窗时 `visible_on_all_workspaces(true)`。tao 在 macOS 上落
-  `NSWindowCollectionBehavior::CanJoinAllSpaces`、Linux 上走窗管的 stick 请求，
-  Windows 未实现（`tao/src/window.rs:1227` 只在 macos/linux 分支调用，其余平台空操作）。
-- macOS 额外补 `FullScreenAuxiliary`（tao 没暴露这一位，靠 `ns_window()` 自己改
-  `collectionBehavior`），并把「失焦即关」的瞬态弹窗层级提到 floating —— 全屏窗口与
-  普通窗口同在 Normal 层，不浮上去会被压住。见 `window.rs` 的 `allow_over_fullscreen`
-  与 `transient_popup`。
+| 端 | 跟随当前桌面 | 全屏应用之上 |
+|---|---|---|
+| macOS | `CanJoinAllSpaces`（builder 的 `visible_on_all_workspaces`） | `FullScreenAuxiliary` + 层级提到 floating |
+| Windows | `IVirtualDesktopManager` 每次唤起搬一次（`move_to_current_desktop`） | 层级提到 always-on-top |
+| Linux | 窗管 stick 请求（同 `visible_on_all_workspaces`） | 层级提到 always-on-top（Wayland 无效，见下） |
+
+- macOS 的 `FullScreenAuxiliary` 这一位 tao 没暴露，靠 `ns_window()` 自己改
+  `collectionBehavior`（`allow_over_fullscreen`）。
+- Windows 没有「窗口待在所有虚拟桌面」的能力，tao 也未实现
+  `visible_on_all_workspaces`（`tao/src/window.rs:1227` 只在 macos/linux 分支调用），
+  所以改成搬：`IsWindowOnCurrentVirtualDesktop` 判断 → `MoveWindowToDesktop` 搬过去。
+  「当前是哪个桌面」没有公开 API，借前台窗口 `GetWindowDesktopId` 反查，成立的前提是
+  调用发生在 Verto 激活之前（`build_window` 全程不碰焦点）。**每步失败只记日志**，
+  退化成改造前的行为。
+- 提层只对「失焦即关」的瞬态弹窗生效（`transient_popup`）：这种窗口在失焦那一刻就没了，
+  层级高低观察不到，所以可观察行为不变。按前端默认值，**翻译窗命中、识别窗不命中**。
 
 测法：
 
@@ -313,13 +322,49 @@ Wayland primary-selection，一条路走不通就返回空串，调用方只收�
 3. **macOS 回归**：翻译窗点击别处仍自动关闭（提层不影响失焦关闭）；图钉置顶/取消置顶正常；
    把「关闭窗口后」改成**立即销毁**后行为不变（这条路径每次新建窗口，本来就没这个 bug ——
    也正是当初用来反证「问题出在复用而不是定位」的判据）。
-4. **Linux 必测**：启动应用后**不要**马上 OCR，先切到另一个工作区，再按 OCR 热键。
+4. **Windows 必测（虚拟桌面用 Win+Ctrl+D 新建、Win+Ctrl+←/→ 切换）**：
+   桌面 1 划词翻译一次 → 关掉窗口（进程还在，托盘可见）→ 切到桌面 2 → 再划词。
+   期望：窗口出现在**桌面 2**。失败信号有两种，要分清：
+   - 窗口出现在桌面 1、你还留在桌面 2 → 搬没成功；
+   - 你被整个切到桌面 1 → 搬没成功且 `set_focus` 抢了桌面（改造前就是这个表现）。
+
+   日志（`TargetKind::LogDir`，Windows 上即 `%LOCALAPPDATA%\com.verto.verto\logs`）里会有线索，逐条对应
+   `move_to_current_desktop` 的失败分支：`Failed to create IVirtualDesktopManager` /
+   `IsWindowOnCurrentVirtualDesktop failed` / `No usable foreground window` /
+   `GetWindowDesktopId failed` / `MoveWindowToDesktop failed`。一行都没有说明走了
+   「已在当前桌面」的早退分支。
+5. **Windows 必测（窗口还开着的情形）**：桌面 1 划词、窗口留着不关（关掉「失焦自动关闭」
+   或直接按图钉置顶）→ 切到桌面 2 → 再按划词热键。
+   期望：窗口被搬到桌面 2，**你不会被切回桌面 1**。这一条专门覆盖
+   `WindowState::Visible` 分支 —— 代码刻意不看 state，因为窗口在别的桌面上时
+   `is_visible()` 仍然是 true。
+6. **Windows 边界**：只有一个虚拟桌面时反复划词，期望行为与改造前完全一致
+   （走 `IsWindowOnCurrentVirtualDesktop` 早退，不产生日志、不多余搬动）。
+7. **Windows 全屏**：把某个 app 全屏（F11 之类的无边框全屏，不是独占全屏游戏），划词。
+   期望：弹窗压在上面。压不住的话先看是不是那个 app 自己置顶了。
+8. **Linux 必测**：启动应用后**不要**马上 OCR，先切到另一个工作区，再按 OCR 热键。
    期望：全屏截图遮罩出现在**当前工作区**。改之前预热的遮罩窗口（`precreate_screenshot_window`
    在启动时就建好并隐藏）被钉在启动时那个工作区，表现为按了热键没反应。
    X11 和 Wayland 各测一次：这一位在 Linux 上靠窗管的 stick 支持，Wayland 下有失败可能。
-5. **Linux 回归**：翻译窗弹出后切换工作区，窗口会跟着走（sticky 的预期行为）。
+9. **Linux 回归**：翻译窗弹出后切换工作区，窗口会跟着走（sticky 的预期行为）。
    若某个合成器把 sticky 窗口画到了所有工作区的最上层造成干扰，处置方向是把
    `visible_on_all_workspaces` 收窄到 macOS，Linux 改回默认 —— 代价是 Linux 退回原状。
+10. **Linux 提层回归（本次新增的三端统一提层）**：X11 下划词，期望翻译窗浮在其它窗口
+    之上且点击别处仍会关闭；Wayland 下期望日志里出现
+    `Failed to set_always_on_top on translate: ...`（**这是预期的**，Wayland 没有
+    keep_above 协议），窗口照常弹出、照常失焦关闭 —— **不崩、不卡热键**才算过。
+    置顶效果在 Wayland 靠合成器规则，见 README 的 `windowrulev2`。
+
+### 本条的验证边界（写清楚，别当成已验证）
+
+- macOS：本机实测通过（第 1 条）。
+- Windows：**实机行为完全未验证**。代码这 86 行（`com_initialized` +
+  `move_to_current_desktop`）是在 macOS 上盲写的，只做到「抽成最小 crate 对着真实
+  `windows` 0.58 交叉 `cargo check --target x86_64-pc-windows-msvc` + clippy 干净」。
+  整仓交叉编译走不通（`zstd-sys` 需要能编 Windows 目标的 C 编译器），所以调用点那几行
+  连类型检查都没过，要靠 CI 的 Windows 构建或实机编译暴露。
+- Linux：只过了 macOS 侧编译。本次对 Linux 唯一的新增是提层那一句，类型上与 macOS 同构，
+  但行为（stick + keep_above 在各合成器上的支持度）未验证。
 
 ---
 
