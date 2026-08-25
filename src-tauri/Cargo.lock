@@ -8343,6 +8343,7 @@ dependencies = [
  "log",
  "macos-accessibility-client",
  "mouse_position",
+ "objc2-app-kit 0.3.2",
  "once_cell",
  "reqwest 0.12.9",
  "reqwest_dav",

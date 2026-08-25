@@ -58,6 +58,10 @@ tauri-plugin-opener = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 macos-accessibility-client = "0.0.1"
+# 直接操作 NSWindow.collectionBehavior：tao 只暴露了 CanJoinAllSpaces 这一位，
+# 全屏应用需要的 FullScreenAuxiliary 拿不到，见 window.rs 的 allow_over_fullscreen。
+# 版本与 tao 0.35 自己用的一致，不会多出编译单元。
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSResponder", "NSWindow"] }
 
 # 系统级毛玻璃（macOS 的 NSVisualEffectView、Windows 的 Mica/Acrylic）。tauri 自己就靠
 # 这个 crate 实现 set_window_effects，显式声明不增加编译单元；直接用它是为了拿到

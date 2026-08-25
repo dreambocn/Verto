@@ -240,6 +240,53 @@ fn window_hidden_by_config(label: &str) -> bool {
     get(key).and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
+/// 这个弹窗是不是「失焦即关」的瞬态窗口。
+///
+/// macOS 上决定要不要把它浮到全屏窗口之上（见 build_window 尾部）：失焦就关的窗口在
+/// 失焦那一刻已经没了，层级高低观察不到；而关掉失焦自动关闭的用户要的是一个常驻窗口，
+/// 置顶与否该由他自己的置顶开关说话，不该被这里悄悄改掉。
+/// 默认值与前端 useConfig 对齐：翻译窗默认开、识别窗默认关。
+#[cfg(target_os = "macos")]
+fn transient_popup(label: &str) -> bool {
+    let (key, default) = match label {
+        "translate" => ("translate_close_on_blur", true),
+        "recognize" => ("recognize_close_on_blur", false),
+        _ => return false,
+    };
+    get(key).and_then(|v| v.as_bool()).unwrap_or(default)
+}
+
+/// macOS：让窗口除了跟着当前 Space 走，还能出现在全屏应用独占的那个 Space 上。
+///
+/// builder 的 visible_on_all_workspaces 在 tao 里只落 CanJoinAllSpaces 一位，管的是
+/// 普通多桌面；全屏应用各自独占一个 Space，窗口要进得去还得有 FullScreenAuxiliary ——
+/// 这一位 tao 没有暴露，只能自己动 NSWindow.collectionBehavior。
+#[cfg(target_os = "macos")]
+fn allow_over_fullscreen(window: &WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+
+    // collectionBehavior 是 AppKit 状态，只能在主线程改（同 apply_window_effects：
+    // 建窗是托盘 / 快捷键 / HTTP server 线程发起的）。
+    let target = window.clone();
+    let label = window.label().to_string();
+    let _ = window.run_on_main_thread(move || {
+        let ptr = match target.ns_window() {
+            Ok(ptr) => ptr.cast::<NSWindow>(),
+            Err(e) => {
+                warn!("Failed to get ns_window of {label}: {e}");
+                return;
+            }
+        };
+        // 窗口刚建出来，闭包又由事件循环立即执行，这期间指针必然有效
+        let ns_window = unsafe { &*ptr };
+        ns_window.setCollectionBehavior(
+            ns_window.collectionBehavior()
+                | NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+        );
+    });
+}
+
 /// 安排首屏显示兜底。只在窗口新建时挂一次。
 fn schedule_show_fallback(window: &WebviewWindow) {
     let label = window.label().to_string();
@@ -544,7 +591,7 @@ fn build_window(
     geometry: Option<InitialGeometry>,
 ) -> (WebviewWindow, WindowState) {
     let app_handle = APP.get().unwrap();
-    match app_handle.get_webview_window(label) {
+    let (window, state) = match app_handle.get_webview_window(label) {
         Some(v) => {
             info!("Window existence: {}", label);
             mark_window_active(label);
@@ -620,6 +667,10 @@ fn build_window(
             }
             let window = builder.build().unwrap();
             apply_window_effects(&window, label);
+            #[cfg(target_os = "macos")]
+            if REUSABLE_WINDOWS.contains(&label) {
+                allow_over_fullscreen(&window);
+            }
 
             if label != "screenshot" {
                 // Tauri v2 内置窗口阴影（Windows/macOS 生效，Linux 无操作）
@@ -652,7 +703,18 @@ fn build_window(
 
             (window, WindowState::Created)
         }
+    };
+
+    // 全屏应用独占的 Space 里，全屏窗口和普通窗口同在 Normal 层级，弹窗不浮到它上面
+    // 就会被压住 —— 进得去（FullScreenAuxiliary）和看得见是两件事。只对失焦即关的
+    // 瞬态弹窗提层，理由见 transient_popup。已经在屏幕上的窗口不动：用户可能刚用标题栏
+    // 的图钉取消了置顶。
+    #[cfg(target_os = "macos")]
+    if state != WindowState::Visible && transient_popup(label) {
+        set_or_warn(&window, "set_always_on_top", window.set_always_on_top(true));
     }
+
+    (window, state)
 }
 
 pub fn config_window() {
