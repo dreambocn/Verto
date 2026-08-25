@@ -71,7 +71,7 @@
                     "system": "跟随系统"
                 },
                 "window_keep_alive": {
-                    "title": "关闭窗口后",
+                    "title": "关窗行为",
                     "mode": {
                         "forever": "永久保留",
                         "timeout": "延时销毁",

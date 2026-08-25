@@ -71,7 +71,7 @@
                     "system": "System"
                 },
                 "window_keep_alive": {
-                    "title": "On Window Close",
+                    "title": "Window Close Behavior",
                     "mode": {
                         "forever": "Keep Alive",
                         "timeout": "Destroy After Idle",

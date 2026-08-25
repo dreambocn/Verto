@@ -916,6 +916,27 @@ fn translate_window() -> (WebviewWindow, WindowState) {
     (window, state)
 }
 
+/// 启动时预热翻译窗口，省掉首次划词的 WebView 冷启动（实测约 2 秒，主要花在拉起 webview
+/// 进程 + 加载前端）。之后热键唤起复用的就是这份已经就绪的 WebView。
+///
+/// **只在「关窗行为 = 永久保留」时预热**：另两种模式下预热出来的窗口会闲置到点（延时销毁）
+/// 或立刻（立即销毁）被回收，白建一次、白占一段内存 —— 用户选那两项本来就是不要常驻
+/// WebView 的意思。
+///
+/// 建完立刻登记待回收，这一步同时把首屏兜底挡掉：schedule_show_fallback 会在 3 秒后把
+/// 「还不可见」的翻译窗口强行显示出来（那是给前端起不来兜底的），而预热窗口本来就该一直
+/// 隐藏 —— HIDDEN_SINCE 里有这个 label 时兜底会自己退出。永久保留模式下回收线程只是周期性
+/// 醒来看一眼，不会真的销毁（见 KeepAliveMode::Forever）；用户中途改成销毁时它能立刻接上。
+pub fn precreate_translate_window() {
+    if keep_alive_mode() != KeepAliveMode::Forever {
+        return;
+    }
+    // 走正常的建窗路径，预热的和热键唤起拿到的是同一份窗口。位置按当下鼠标算，窗口不可见、
+    // 下次唤起还会按新的鼠标位置重摆（state == Restored 分支），算在哪儿都不影响观感。
+    let (window, _) = translate_window();
+    hide_and_schedule_reclaim(&window);
+}
+
 // ============================ 慢操作的在途去重 ============================
 //
 // 取词和框选截图都很慢（取词实测最长 1.6 秒，截图取决于用户框多久），而触发它们的
@@ -1223,7 +1244,7 @@ pub fn precreate_screenshot_window() {
         // 走 build_screenshot_window 而不是裸 build_window：预热窗口同样要挂就绪
         // 监听，否则首次 OCR 的取图事件会在前端挂载前发出去而丢掉。
         let (window, _) = build_screenshot_window();
-        // 回收时长/模式跟随「关闭窗口后」配置（window_keep_alive_mode / _timeout）：
+        // 回收时长/模式跟随「关窗行为」配置（window_keep_alive_mode / _timeout）：
         // timeout 模式闲置到点回收，forever 模式常驻，immediate 模式上面已跳过
         hide_and_schedule_reclaim(&window);
     }

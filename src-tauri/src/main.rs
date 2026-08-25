@@ -147,6 +147,8 @@ fn main() {
             create_tray(app.handle())?;
             // 预热截图窗口，省掉首次 OCR 的 WebView 冷启动（macOS 走 screencapture 无此窗口）
             window::precreate_screenshot_window();
+            // 预热翻译窗口，省掉首次划词的 WebView 冷启动（仅「关窗行为 = 永久保留」时）
+            window::precreate_translate_window();
             match get("proxy_enable") {
                 Some(v) => {
                     if v.as_bool().unwrap() && get("proxy_host").map_or(false, |host| !host.as_str().unwrap().is_empty()) {
