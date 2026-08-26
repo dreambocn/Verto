@@ -216,6 +216,29 @@ pub fn set<T: serde::ser::Serialize>(key: &str, value: T) {
     state.0.save().unwrap();
 }
 
+/// 整份 config.json 被外部替换（备份恢复、老用户迁移）之后必须走这一步，然后重启。
+///
+/// 两件事都做不了增量：
+/// 1. 退出时 store 插件会把内存内容整体写回磁盘，不先 reload 的话恢复结果会被恢复前的
+///    内存 store 覆盖掉 —— 拖一次翻译窗口触发的几何回写就足以让恢复静默失效。
+/// 2. 托盘菜单、全局热键、代理、剪贴板监听都是启动时按配置一次性建好的，Rust 侧没有
+///    重建通路（托盘只有前端改语言/自动复制时才会重建，见 tray::update_tray）。
+///    恢复的是整份配置，逐项热更新既漏且脆，重启一次是唯一能保证全部对齐的做法。
+///
+/// 调用方注意：`app.restart()` 不返回，前端那次 invoke 的 Promise 永远不会 resolve，
+/// 所以提示必须在调用**之前**弹出来（见 WebDavModal / Backup 的用法）。
+pub fn reload_store_and_restart() -> Result<(), Error> {
+    let app = match APP.get() {
+        Some(v) => v,
+        None => return Err(Error::Error("App handle not initialized".into())),
+    };
+    if let Err(e) = app.state::<StoreWrapper>().0.reload() {
+        log::warn!("Reload store before restart failed: {}", e);
+    }
+    info!("Config replaced, restarting app");
+    app.restart()
+}
+
 pub fn is_first_run() -> bool {
     let state = APP.get().unwrap().state::<StoreWrapper>();
     state.0.is_empty()

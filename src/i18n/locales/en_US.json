@@ -203,6 +203,7 @@
                 "restore": "Restore",
                 "list": "Backup List",
                 "load_success": "Load Backup Success",
+                "restoring": "Restoring backup, the app will restart when done…",
                 "backup_success": "Backup Success",
                 "empty": "You have not backed up yet",
                 "config_file": "Config File",

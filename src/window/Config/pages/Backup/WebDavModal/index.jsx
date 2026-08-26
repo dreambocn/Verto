@@ -38,26 +38,18 @@ export default function WebDavModal(props) {
     }, [isOpen]);
 
     const getBackup = async (name, onClose) => {
-        webdav.get(url, username, password, name).then(
-            () => {
-                setDownloading(
-                    downloading.map(() => {
-                        return false;
-                    })
-                );
-                toast.success(t('config.backup.load_success'), { style: toastStyle });
-                onClose();
-            },
-            (e) => {
-                setDownloading(
-                    downloading.map(() => {
-                        return false;
-                    })
-                );
-                toast.error(e.toString(), { style: toastStyle });
-                onClose();
-            }
-        );
+        // 恢复成功后后端直接重启（见 config::reload_store_and_restart），Promise 不会
+        // resolve，所以提示先弹出来 —— 与老用户迁移弹窗同一套写法。
+        toast.success(t('config.backup.restoring'), { style: toastStyle, duration: 10000 });
+        webdav.get(url, username, password, name).catch((e) => {
+            setDownloading(
+                downloading.map(() => {
+                    return false;
+                })
+            );
+            toast.error(e.toString(), { style: toastStyle });
+            onClose();
+        });
     };
     return (
         <Modal

@@ -184,6 +184,10 @@ pub async fn webdav(
                 &config_dir_path,
             )
             .await?;
+            // 恢复的是整份配置，托盘/热键/代理都没有重建通路，且内存里的旧 store 随时会
+            // 把刚恢复的文件覆盖回去 —— 与老用户迁移走同一条路：reload 后重启。
+            // 这里不返回，前端的 Promise 也不会 resolve，提示要在 invoke 前弹。
+            crate::config::reload_store_and_restart()?;
             Ok("".to_string())
         }
         "put" => {
@@ -221,6 +225,8 @@ pub async fn local(operate: &str, path: String) -> Result<String, Error> {
                 zip.extract(config_dir_path)?;
                 Ok(())
             })?;
+            // 与 webdav 恢复同理，见上
+            crate::config::reload_store_and_restart()?;
             Ok("".to_string())
         }
         _ => {
@@ -520,6 +526,8 @@ pub async fn aliyun(operate: &str, path: String, url: String) -> Result<String, 
             let mut zip_file = std::fs::File::open(&zip_path)?;
             let mut zip = ZipArchive::new(&mut zip_file)?;
             zip.extract(config_dir_path)?;
+            // 与 webdav / 本地恢复同理，见 webdav 的 "get" 分支
+            crate::config::reload_store_and_restart()?;
             Ok("".to_string())
         }
         _ => {

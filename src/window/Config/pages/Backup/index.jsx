@@ -127,7 +127,14 @@ export default function Backup() {
 
     const onExportFile = () => runBackupTask(local.backup(), 'config.backup.backup_success');
 
-    const onImportFile = () => runBackupTask(local.get(), 'config.backup.load_success');
+    // 本地导入和云端恢复一样，后端恢复完直接重启（见 config::reload_store_and_restart），
+    // Promise 不会 resolve —— 提示先弹，只留失败分支。
+    const onImportFile = () => {
+        toast.success(t('config.backup.restoring'), { style: toastStyle, duration: 10000 });
+        local.get().catch((e) => {
+            toast.error(e.toString(), { style: toastStyle });
+        });
+    };
 
     const pollingStatus = async (sid) => {
         refreshTimer = setInterval(async () => {

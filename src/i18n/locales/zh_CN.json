@@ -203,6 +203,7 @@
                 "restore": "恢复备份",
                 "list": "备份列表",
                 "load_success": "载入备份成功",
+                "restoring": "正在恢复备份，完成后将自动重启…",
                 "backup_success": "备份成功",
                 "empty": "您还没有备份",
                 "config_file": "配置文件",

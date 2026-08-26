@@ -190,6 +190,7 @@
                 "restore": "還原",
                 "list": "備份列表",
                 "load_success": "載入備份成功",
+                "restoring": "正在還原備份，完成後將自動重新啟動…",
                 "backup_success": "備份成功",
                 "empty": "您尚未進行備份",
                 "aliyun_login_first": "請先掃描 QR Code 登入。",

@@ -6,15 +6,12 @@
 //! 配置键与 pot-app 完全一致，所以迁移是裸拷贝，不需要键映射；备份 zip 格式相同，
 //! 云端备份也可以直接解压。旧目录只读不改，迁移是拷贝语义而非移动。
 use crate::backup::{restore_from_webdav, webdav_latest_zip};
-use crate::config::StoreWrapper;
 use crate::error::Error;
-use crate::APP;
 use dirs::config_dir;
-use log::{info, warn};
+use log::info;
 use once_cell::sync::OnceCell;
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use tauri::Manager;
 
 /// 旧版 pot-app 的配置目录名
 const LEGACY_IDENTIFIER: &str = "com.pot-app.desktop";
@@ -251,17 +248,8 @@ pub async fn migrate_legacy(sources: Vec<String>) -> Result<(), Error> {
 
     mark_migration_prompted(&current_dir.join("config.json"))?;
 
-    let app = match APP.get() {
-        Some(v) => v,
-        None => return Err(Error::Error("Migrate: app handle not initialized".into())),
-    };
-    // 退出时 store 插件会把内存内容整体写回磁盘，先 reload 让内存与刚迁移的
-    // config.json 一致，否则迁移结果会被迁移前的内存 store 覆盖掉。
-    if let Err(e) = app.state::<StoreWrapper>().0.reload() {
-        warn!("Reload store after migration failed: {}", e);
-    }
-    info!("Migration finished, restarting app");
-    app.restart()
+    // 迁移替换的是整份 config.json，与备份恢复同一条路（见 config::reload_store_and_restart）
+    crate::config::reload_store_and_restart()
 }
 
 #[cfg(test)]
