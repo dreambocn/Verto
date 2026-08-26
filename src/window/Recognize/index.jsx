@@ -23,8 +23,13 @@ const closeOnBlurListener = createCloseOnBlur({ delay: 50 });
 export default function Recognize() {
     const [pluginList, setPluginList] = useAtom(pluginListAtom);
     const [closeOnBlur] = useConfig('recognize_close_on_blur', false);
-    // 图钉：与翻译窗共用同一份定义（识别窗没有「窗口默认置顶」配置）
-    const [pined, togglePin] = useWindowPin(closeOnBlurListener, closeOnBlur);
+    // 「窗口默认置顶」两个弹窗共用一项，沿用翻译窗那个 key 而不是再开一个
+    // recognize_always_on_top：这是一条设置管两个窗口，不是两条各管各的。
+    // key 名带 translate_ 前缀是历史包袱（上游只有翻译窗有这个开关），改名要连带迁移
+    // 老用户的 config.json，不值当。
+    const [alwaysOnTop] = useConfig('translate_always_on_top', false);
+    // 图钉：与翻译窗共用同一份定义
+    const [pined, togglePin] = useWindowPin(closeOnBlurListener, closeOnBlur, alwaysOnTop);
     const [serviceInstanceList] = useConfig('recognize_service_list', ['system', 'tesseract']);
 
     // 与翻译窗口同理：先用启动快照铺一层，再并发拉一遍 store 补上跨窗口的新增和改动

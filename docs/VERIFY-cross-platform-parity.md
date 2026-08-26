@@ -499,7 +499,7 @@ e) curl /ocr_recognize?screenshot=false   → 看日志有没有 "Restoring hidd
    `translate_close_on_blur` / `recognize_close_on_blur`）。两个写者抢一个 OS 属性 ——
    取消图钉会把 Rust 那次提层一并撤掉，弹窗在全屏应用之上时会突然掉到后面去。
 2. **翻译窗的图钉初值挂在「窗口默认置顶」上**：开着该配置的用户一开窗图钉就是亮的，
-   而识别窗根本没有这个配置、恒定是灰的 —— 同一个按钮两端表现不一致。
+   而识别窗根本读不到这个配置、恒定是灰的 —— 同一个按钮两端表现不一致。
 3. **「窗口默认置顶」顺手压掉了失焦关窗**。两个设置项在设置页里并排放着却互相否决，
    界面上完全看不出来：同时开着时「失去焦点时关闭窗口」从来没生效过。
 4. **图钉状态跨弹窗泄漏**。`pined` 是 React state，而窗口是复用的（WebView 连同 state
@@ -513,6 +513,11 @@ e) curl /ocr_recognize?screenshot=false   → 看日志有没有 "Restoring hidd
 | 开 | 灰 | 是（瞬态提层，用户观察不到）| **会关** |
 | 开 | 亮 | 是 | 不关 |
 | 关 | 灰 | 否（除非「窗口默认置顶」开着）| 不关 |
+
+「窗口默认置顶」**一条设置管两个弹窗**：识别窗沿用 `translate_always_on_top`，没有另开
+`recognize_always_on_top`。key 名带 `translate_` 前缀是历史包袱（上游只有翻译窗有这个
+开关），改名要连带迁移老用户的 config.json，不值当。⚠️ 但设置项目前挂在
+**偏好设置 → 翻译** 下，而它现在也管识别窗 —— 位置有误导性，待定是否移到「通用」。
 | 关 | 亮 | 是 | 不关 |
 
 - 置顶只在一处写：`setAlwaysOnTop(pined || closeOnBlur || alwaysOnTop)`。取消图钉不再
@@ -528,6 +533,10 @@ macOS 实测（2026-08-26，dev 构建）：
 
 1. `window_hidden` 定向 —— 翻译窗与识别窗同时活着，用配置窗抢焦点让识别窗失焦自动关闭，
    临时探针**只在识别窗触发一次**，翻译窗没有收到。
+0. 共用配置 —— 临时探针打出两窗口读到的值：
+   `label=recognize closeOnBlur=true alwaysOnTop=true` 与
+   `label=translate closeOnBlur=true alwaysOnTop=true`，同一个 key 两窗口都读到了
+   （改之前识别窗恒为 `alwaysOnTop=false`）。
 2. 新语义 —— 在 `translate_always_on_top = true` + `translate_close_on_blur = true` 下
    唤起翻译窗再抢焦点，日志出现 `Blur` → `Confirm Blur`，随后
    `Restoring hidden window: translate`，即窗口**确实失焦关闭了**。旧语义下
