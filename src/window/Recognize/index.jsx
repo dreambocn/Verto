@@ -1,5 +1,4 @@
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Button } from '@heroui/react';
 import { BsPinFill } from 'react-icons/bs';
 import { atom, useAtom } from 'jotai';
@@ -9,11 +8,10 @@ import { EMPTY_PLUGIN_INFO, loadServiceTypePlugins } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
 import { createCloseOnBlur } from '../../utils/close_on_blur';
 import { osType } from '../../utils/env';
-import { useConfig, useServiceInstanceConfigs } from '../../hooks';
+import { useConfig, useServiceInstanceConfigs, useWindowPin } from '../../hooks';
 import ControlArea from './ControlArea';
 import ImageArea from './ImageArea';
 import TextArea from './TextArea';
-const appWindow = getCurrentWebviewWindow()
 
 // null 表示插件目录还没扫完，跟"扫完了但一个插件都没有"（{}）区分开。
 // 读的一方用 `?? EMPTY_PLUGIN_INFO` 兜底，见 TextArea / ControlArea。
@@ -25,7 +23,8 @@ const closeOnBlurListener = createCloseOnBlur({ delay: 50 });
 export default function Recognize() {
     const [pluginList, setPluginList] = useAtom(pluginListAtom);
     const [closeOnBlur] = useConfig('recognize_close_on_blur', false);
-    const [pined, setPined] = useState(false);
+    // 图钉：与翻译窗共用同一份定义（识别窗没有「窗口默认置顶」配置）
+    const [pined, togglePin] = useWindowPin(closeOnBlurListener, closeOnBlur);
     const [serviceInstanceList] = useConfig('recognize_service_list', ['system', 'tesseract']);
 
     // 与翻译窗口同理：先用启动快照铺一层，再并发拉一遍 store 补上跨窗口的新增和改动
@@ -40,23 +39,6 @@ export default function Recognize() {
             loadServiceTypePlugins('recognize').then(setPluginList);
         }
     }, [needsPluginList]);
-    // 失焦关窗和置顶的唯一决策点，与翻译窗同一套（那边有完整说明）。识别窗没有
-    // 「默认置顶」配置，所以窗口谢幕时图钉一律复位到未钉住。
-    useEffect(() => {
-        if (closeOnBlur === null) {
-            return;
-        }
-        void appWindow.setAlwaysOnTop(pined || closeOnBlur);
-        closeOnBlurListener.sync(closeOnBlur && !pined);
-    }, [closeOnBlur, pined]);
-    useEffect(() => {
-        const unlisten = appWindow.listen('window_hidden', () => {
-            setPined(false);
-        });
-        return () => {
-            unlisten.then((f) => f());
-        };
-    }, []);
 
     return (
         (pluginList !== null || !needsPluginList) && (
@@ -77,7 +59,7 @@ export default function Recognize() {
                         disableAnimation
                         className='my-auto mx-[5px] bg-transparent'
                         // 只翻意图，置顶和失焦关窗都由上面那个 effect 统一写
-                        onPress={() => setPined(!pined)}
+                        onPress={togglePin}
                     >
                         <BsPinFill className={`text-[20px] ${pined ? 'text-primary' : 'text-default-400'}`} />
                     </Button>

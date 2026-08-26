@@ -13,7 +13,7 @@ import TargetArea from './components/TargetArea';
 import { EMPTY_PLUGIN_LIST, loadPluginList } from '../../utils/plugin';
 import { whetherPluginService } from '../../utils/service_instance';
 import { osType } from '../../utils/env';
-import { useConfig, useServiceInstanceConfigs } from '../../hooks';
+import { useConfig, useServiceInstanceConfigs, useWindowPin } from '../../hooks';
 import { setConfigs } from '../../utils/store';
 import { createCloseOnBlur } from '../../utils/close_on_blur';
 const appWindow = getCurrentWebviewWindow()
@@ -42,11 +42,8 @@ export default function Translate() {
     const [ttsServiceInstanceList] = useConfig('tts_service_list', ['lingva_tts']);
     const [collectionServiceInstanceList] = useConfig('collection_service_list', []);
     const [hideLanguage] = useConfig('hide_language', false);
-    // 图钉是"对当次弹窗的临时覆盖"，null 表示跟随「默认置顶」配置。
-    // 写成派生值而不是 useState + effect：后者是一个 body 里只有 setState 的 effect
-    // （React 的 lint 规则会点名），而且多一次渲染。
-    const [pinOverride, setPinOverride] = useState(null);
-    const pined = pinOverride ?? alwaysOnTop === true;
+    // 图钉：定义、默认值和复位时机都在 useWindowPin 里，识别窗共用同一份
+    const [pined, togglePin] = useWindowPin(closeOnBlurListener, closeOnBlur, alwaysOnTop);
     const [pluginList, setPluginList] = useState(null);
     const reorder = (list, startIndex, endIndex) => {
         const result = Array.from(list);
@@ -60,35 +57,6 @@ export default function Translate() {
         const items = reorder(translateServiceInstanceList, result.source.index, result.destination.index);
         setTranslateServiceInstanceList(items);
     };
-    // 失焦关窗和置顶的唯一决策点。
-    //
-    // 双向是必须的：窗口是复用的，只在配置为 false 时摘监听、却不在改回 true 时挂回去的话，
-    // 用户在设置里打开这个开关对当前这个窗口永远不生效。
-    //
-    // 置顶属性也只在这里写一次。它有两个来源 —— 用户的图钉，以及「失焦即关的瞬态弹窗要
-    // 浮到全屏应用之上」（Rust 侧建窗时也会提一次，见 window.rs 的 transient_popup）。
-    // 原来图钉按钮直接写 setAlwaysOnTop(!pined) 去抢同一个属性，取消图钉会把后者一并撤掉，
-    // 弹窗在全屏应用之上时会突然掉到后面去。图钉从此只表达"留住这个窗口"这一个意思。
-    useEffect(() => {
-        if (closeOnBlur === null) {
-            return;
-        }
-        void appWindow.setAlwaysOnTop(pined || closeOnBlur);
-        closeOnBlurListener.sync(closeOnBlur && !pined);
-    }, [closeOnBlur, pined]);
-    // 窗口谢幕时撤掉这次的图钉覆盖，回到「默认置顶」配置。
-    //
-    // 图钉的语义本来就是"只对当次弹窗生效"；是窗口复用（WebView 连同 React state 一起
-    // 留着）把它碰坏的 —— 钉过一次之后每个弹窗都还是钉住的，「关窗行为 = 永久保留」下
-    // 永远回不来。
-    useEffect(() => {
-        const unlisten = appWindow.listen('window_hidden', () => {
-            setPinOverride(null);
-        });
-        return () => {
-            unlisten.then((f) => f());
-        };
-    }, []);
     // 保存窗口位置
     useEffect(() => {
         if (windowPosition !== null && windowPosition === 'pre_state') {
@@ -203,7 +171,7 @@ export default function Translate() {
                         disableAnimation
                         className='my-auto bg-transparent'
                         // 只翻意图，置顶和失焦关窗都由上面那个 effect 统一写
-                        onPress={() => setPinOverride(!pined)}
+                        onPress={togglePin}
                     >
                         <BsPinFill className={`text-[20px] ${pined ? 'text-primary' : 'text-default-400'}`} />
                     </Button>

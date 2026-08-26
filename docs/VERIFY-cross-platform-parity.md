@@ -487,37 +487,56 @@ e) curl /ocr_recognize?screenshot=false   → 看日志有没有 "Restoring hidd
 
 这条序列同时验证了 12.2：若外部改写没广播到活着的窗口，第 c 步的 true 根本到不了前端。
 
-### 12.4 图钉与「失去焦点时关闭窗口」的错位（✅ macOS 已实测）
+### 12.4 图钉的定义、默认值与作用范围（✅ macOS 已实测）
 
-图钉按钮原来直接写 `appWindow.setAlwaysOnTop(!pined)`，而 Rust 建窗/复原时也会为
-「失焦即关的瞬态弹窗」写同一个属性（`window.rs` 的 `transient_popup`，就是读
-`translate_close_on_blur` / `recognize_close_on_blur`）。两个写者抢一个 OS 属性，后果：
+**图钉的定义（只有这一个）：钉住 = 这个窗口不会因为失去焦点而关闭，同时置顶。**
+它是对当次弹窗的一次性覆盖：默认关闭、不从任何配置派生、窗口谢幕即复位。
 
-- **取消图钉会把 Rust 那次提层一并撤掉**，弹窗在全屏应用之上时会突然掉到后面去。
-- 默认配置下弹窗其实是置顶的，图钉图标却是灰的；第一次点图钉的 `setAlwaysOnTop(true)`
-  是空操作，真正变的只有"不再自动关闭"。
+改之前有四处偏离这个定义：
 
-另一处是状态泄漏：`pined` 是 React state，而窗口是复用的（WebView 连同 state 一起留着），
-除了图钉按钮自己没有任何地方复位 —— 钉过一次之后**后续每个弹窗都还是钉住的**，
-「关窗行为 = 永久保留」下永远回不来。
+1. **图钉按钮直接写 `appWindow.setAlwaysOnTop(!pined)`**，而 Rust 建窗/复原时也会为
+   「失焦即关的瞬态弹窗」写同一个属性（`window.rs` 的 `transient_popup`，读的就是
+   `translate_close_on_blur` / `recognize_close_on_blur`）。两个写者抢一个 OS 属性 ——
+   取消图钉会把 Rust 那次提层一并撤掉，弹窗在全屏应用之上时会突然掉到后面去。
+2. **翻译窗的图钉初值挂在「窗口默认置顶」上**：开着该配置的用户一开窗图钉就是亮的，
+   而识别窗根本没有这个配置、恒定是灰的 —— 同一个按钮两端表现不一致。
+3. **「窗口默认置顶」顺手压掉了失焦关窗**。两个设置项在设置页里并排放着却互相否决，
+   界面上完全看不出来：同时开着时「失去焦点时关闭窗口」从来没生效过。
+4. **图钉状态跨弹窗泄漏**。`pined` 是 React state，而窗口是复用的（WebView 连同 state
+   一起留着），除了按钮自己没有任何地方复位 —— 钉过一次之后后续每个弹窗都还是钉住的，
+   「关窗行为 = 永久保留」下永远回不来。
 
-现在的模型：
+现在的模型（`hooks/useWindowPin.jsx`，翻译窗和识别窗共用同一份，是仅有的两个带图钉的窗口）：
 
-- **图钉只表达"留住这个窗口"**，不再直接写 OS 属性。置顶由唯一一处 effect 派生：
-  `setAlwaysOnTop(pined || closeOnBlur)`。取消图钉不再撤掉瞬态提层，Rust 侧的三端提层
-  能力（第 10 条、`e9b21c1`）原样保留。
-- 翻译窗的图钉写成派生值 `pinOverride ?? alwaysOnTop === true`，`null` 表示跟随
-  「默认置顶」配置；识别窗没有该配置，直接回落未钉住。
-- Rust 在 `hide_and_schedule_reclaim` 里 `emit_to` 一个 `window_hidden`，前端收到后把
-  `pinOverride` 复位。**必须 `emit_to` 不能 `emit`**：`Manager::emit` 是广播，两个窗口
-  挂着同名监听，广播会让另一个窗口跟着复位（同第 12.3 条那个 `EventTarget::Any` 的坑）。
+| 配置「失焦关闭」 | 图钉 | 实际置顶 | 实际失焦关闭 |
+|---|---|---|---|
+| 开 | 灰 | 是（瞬态提层，用户观察不到）| **会关** |
+| 开 | 亮 | 是 | 不关 |
+| 关 | 灰 | 否（除非「窗口默认置顶」开着）| 不关 |
+| 关 | 亮 | 是 | 不关 |
 
-macOS 实测（2026-08-26，dev 构建，临时探针验完即删）：翻译窗与识别窗同时活着，用配置窗
-抢焦点让识别窗失焦自动关闭 —— 探针**只在识别窗触发一次**，翻译窗没有收到，`emit_to`
-定向正确。同一轮顺带证实：`translate_always_on_top = true` 时派生的 `pined` 确实压住了
-失焦关窗（识别窗关了、翻译窗留着）。
+- 置顶只在一处写：`setAlwaysOnTop(pined || closeOnBlur || alwaysOnTop)`。取消图钉不再
+  撤掉瞬态提层，Rust 侧的三端提层能力（第 10 条、`e9b21c1`）原样保留。
+- **「窗口默认置顶」从此只管置顶**，不再压制失焦关窗。⚠️ 这是行为变化：同时开着这两项的
+  用户会发现翻译窗开始失焦自动关闭了（以前不会）。想要旧行为就手动点图钉，或关掉
+  「失去焦点时关闭窗口」。
+- Rust 在 `hide_and_schedule_reclaim` 里 `emit_to` 一个 `window_hidden`，前端收到后复位。
+  **必须 `emit_to` 不能 `emit`**：`Manager::emit` 是广播，两个窗口挂着同名监听，广播会让
+  另一个窗口跟着复位（同 12.3 那个 `EventTarget::Any` 的坑）。
 
-未实测：图钉按钮本身要鼠标点击，本机无法驱动 —— **"点图钉→关窗→再唤起，图钉已复位"
+macOS 实测（2026-08-26，dev 构建）：
+
+1. `window_hidden` 定向 —— 翻译窗与识别窗同时活着，用配置窗抢焦点让识别窗失焦自动关闭，
+   临时探针**只在识别窗触发一次**，翻译窗没有收到。
+2. 新语义 —— 在 `translate_always_on_top = true` + `translate_close_on_blur = true` 下
+   唤起翻译窗再抢焦点，日志出现 `Blur` → `Confirm Blur`，随后
+   `Restoring hidden window: translate`，即窗口**确实失焦关闭了**。旧语义下
+   `always_on_top` 会把图钉置为亮并压制失焦关窗，不会有 `Confirm Blur`。
+
+`hooks/useWindowPin.test.jsx` 覆盖 8 条：默认关闭、不受「窗口默认置顶」影响、钉住即不关且
+置顶、配置为 null 时不动作、`window_hidden` 复位、卸载摘监听等。
+
+未实测：图钉按钮本身要鼠标点击，本机驱动不了 —— **「点图钉 → 关窗 → 再唤起，图钉已复位」
 这条完整链路需要你手工走一遍**。逻辑上它只依赖已验证的 `window_hidden` 送达。
 
 ### 本条的验证边界
