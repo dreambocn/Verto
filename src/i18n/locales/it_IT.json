@@ -347,6 +347,7 @@
                 "delete_newline": "Elimina automaticamente la nuova riga",
                 "language": "Riconosci la lingua",
                 "close_on_blur": "Chiudi su sfocatura",
+                "always_on_top": "Predefinito sempre in primo piano",
                 "title": "Impostazioni di riconoscimento",
                 "label": "Riconosci",
                 "hide_window": "Nascondi la finestra di riconoscimento",

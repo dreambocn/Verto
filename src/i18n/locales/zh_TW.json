@@ -143,6 +143,7 @@
                 "delete_newline": "自動刪除換行",
                 "auto_copy": "自動複製",
                 "close_on_blur": "失去焦點時關閉視窗",
+                "always_on_top": "視窗始終置頂",
                 "hide_window": "隱藏辨識視窗"
             },
             "hotkey": {

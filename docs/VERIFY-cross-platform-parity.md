@@ -514,10 +514,14 @@ e) curl /ocr_recognize?screenshot=false   → 看日志有没有 "Restoring hidd
 | 开 | 亮 | 是 | 不关 |
 | 关 | 灰 | 否（除非「窗口默认置顶」开着）| 不关 |
 
-「窗口默认置顶」**一条设置管两个弹窗**：识别窗沿用 `translate_always_on_top`，没有另开
-`recognize_always_on_top`。key 名带 `translate_` 前缀是历史包袱（上游只有翻译窗有这个
-开关），改名要连带迁移老用户的 config.json，不值当。⚠️ 但设置项目前挂在
-**偏好设置 → 翻译** 下，而它现在也管识别窗 —— 位置有误导性，待定是否移到「通用」。
+「窗口默认置顶」**两个弹窗各有一项**：翻译窗 `translate_always_on_top`（原有），识别窗
+`recognize_always_on_top`（新增，默认关，位于 偏好设置 → 文字识别，排在「失去焦点时关闭
+窗口」之后，与翻译设置页的排列一致）。识别窗原来读不到任何置顶默认值，图钉恒定从灰开始，
+而翻译窗有 —— 同一个按钮两端表现不一致。
+
+文案没有自己编：16 个语种在 `config.translate.always_on_top` 下已有人工翻译，同一个词
+原样复制到 `config.recognize.always_on_top`；其余 6 个语种（fa_IR / ja_JP / nb_NO /
+nn_NO / tk_TM / tr_TR）连翻译窗那条都没有，按既有惯例回落英文。
 | 关 | 亮 | 是 | 不关 |
 
 - 置顶只在一处写：`setAlwaysOnTop(pined || closeOnBlur || alwaysOnTop)`。取消图钉不再
@@ -533,10 +537,13 @@ macOS 实测（2026-08-26，dev 构建）：
 
 1. `window_hidden` 定向 —— 翻译窗与识别窗同时活着，用配置窗抢焦点让识别窗失焦自动关闭，
    临时探针**只在识别窗触发一次**，翻译窗没有收到。
-0. 共用配置 —— 临时探针打出两窗口读到的值：
-   `label=recognize closeOnBlur=true alwaysOnTop=true` 与
-   `label=translate closeOnBlur=true alwaysOnTop=true`，同一个 key 两窗口都读到了
-   （改之前识别窗恒为 `alwaysOnTop=false`）。
+3. 两项互相独立 —— 把 `recognize_always_on_top=false` / `translate_always_on_top=true`
+   设成相反值，临时探针打出
+   `label=recognize ... alwaysOnTop=false` 与 `label=translate ... alwaysOnTop=true`，
+   各读各的（改之前识别窗恒为 `alwaysOnTop=false`，因为它压根没接这个参数）。
+4. 实时生效 —— 窗口活着时把 `recognize_always_on_top` 改成 true，识别窗的探针从
+   `alwaysOnTop=false` 变成 `alwaysOnTop=true`，翻译窗没有被带偏。这同时又验证了 12.2
+   的外部改写广播。
 2. 新语义 —— 在 `translate_always_on_top = true` + `translate_close_on_blur = true` 下
    唤起翻译窗再抢焦点，日志出现 `Blur` → `Confirm Blur`，随后
    `Restoring hidden window: translate`，即窗口**确实失焦关闭了**。旧语义下

@@ -385,6 +385,7 @@
                 "delete_newline": "Suppression automatique des retours à la ligne",
                 "language": "Langue de reconnaissance",
                 "close_on_blur": "Fermer la fenêtre lorsque le focus est perdu",
+                "always_on_top": "Toujours au premier plan",
                 "title": "Paramètres de reconnaissance",
                 "label": "Reconnaissance",
                 "hide_window": "Masquer la fenêtre de reconnaissance",

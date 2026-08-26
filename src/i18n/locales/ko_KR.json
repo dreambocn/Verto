@@ -187,6 +187,7 @@
                 "delete_newline": "줄바꿈 자동 삭제",
                 "auto_copy": "자동 복사",
                 "close_on_blur": "다른 곳을 클릭하여 창 숨기기",
+                "always_on_top": "항상 위에",
                 "hide_window": "인식 창 숨기기"
             },
             "hotkey": {

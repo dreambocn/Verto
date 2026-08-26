@@ -152,6 +152,7 @@
                 "delete_newline": "Auto Delete Newline",
                 "auto_copy": "Auto Copy",
                 "close_on_blur": "Close window when focus lost",
+                "always_on_top": "Always on Top",
                 "hide_window": "Hide Recognition Window"
             },
             "hotkey": {

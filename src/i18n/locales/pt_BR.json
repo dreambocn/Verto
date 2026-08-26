@@ -142,7 +142,8 @@
                 "delete_newline": "Excluir Nova Linha Automaticamente",
                 "auto_copy": "Copiar Automaticamente",
                 "hide_window": "Ocultar Janela de Reconhecimento",
-                "close_on_blur": "Fechar janela quando o foco for perdido"
+                "close_on_blur": "Fechar janela quando o foco for perdido",
+                "always_on_top": "Sempre na Frente"
             },
             "hotkey": {
                 "label": "Atalho",

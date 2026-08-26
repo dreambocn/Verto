@@ -385,6 +385,7 @@
                 "delete_newline": "Apagar Nova Linha Automaticamente",
                 "language": "Idioma de Reconhecimento",
                 "close_on_blur": "Fechar janela quando o foco for perdido",
+                "always_on_top": "Sempre na Frente",
                 "title": "Configurações de Reconhecimento",
                 "label": "Reconhecimento",
                 "hide_window": "Ocultar Janela de Reconhecimento",
