@@ -1,6 +1,7 @@
 import { LazyStore } from '@tauri-apps/plugin-store';
 import { appConfigDir, join } from '@tauri-apps/api/path';
 import { watch } from '@tauri-apps/plugin-fs';
+import { emit } from '@tauri-apps/api/event';
 
 // v2 plugin-store：Store 的构造函数是私有的（new Store() 会在运行时抛错，导致白屏），
 // 用 LazyStore（公开构造、同步不抛、首次访问懒加载）。initStore 用真实路径重建实例。
@@ -23,9 +24,11 @@ export async function loadConfigSnapshot() {
     try {
         configSnapshot = new Map(await store.entries());
     } catch (e) {
-        // 读失败不阻塞启动：useConfig 会退回逐项 store.get 的老路径
+        // 读失败不阻塞启动：useConfig 会退回逐项 store.get 的老路径。
+        // 保留上一份快照而不是清空：启动时它本来就是空的，行为不变；而 watch 触发的
+        // 重载失败时清空会被 diffConfigEntries 读成"所有配置项都被删了"，
+        // 于是给每个 key 广播一条 null，把所有窗口的配置冲回默认值。
         console.error('load config snapshot failed:', e);
-        configSnapshot = new Map();
     }
 }
 
@@ -76,6 +79,37 @@ export async function setConfigs(entries) {
     await store.save();
 }
 
+// useConfig 监听的事件名。转义规则只能有一份 —— 两处各写一份、其中一处漏改的话，
+// 带 . 或 @ 的 key（服务实例配置就是 `deepl@1` 这种）跨窗口同步会静默失效。
+export function configEventKey(key) {
+    return `${key.replaceAll('.', '_').replaceAll('@', ':')}_changed`;
+}
+
+// 对比两份快照，挑出真正变了的项；被删掉的键产出 null。
+//
+// 只挑变化项，不是无脑全量广播：config.json 每次保存都是整份重写，拖一次窗口就会触发
+// 一轮 watch，全量广播等于把每个窗口的每个配置项都重设一遍，还会把服务配置弹窗里
+// 用户没提交的编辑（useConfig 的 sync:false 模式）冲掉。
+export function diffConfigEntries(prev, next) {
+    const changed = [];
+    // 配置值都是 JSON，直接按序列化结果比。键序理论上可能不同导致误判成"变了"，
+    // 代价只是多发一次同值事件（useConfig 用同值 setState，React 会自行短路）。
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (const [key, value] of next) {
+        if (!prev.has(key) || !same(prev.get(key), value)) {
+            changed.push([key, value]);
+        }
+    }
+    for (const key of prev.keys()) {
+        if (!next.has(key)) {
+            // 发 null 而不是跳过：useConfig 收到 null 会重读 store 并回落默认值，
+            // 否则界面会一直挂着一个已经不存在的旧值。
+            changed.push([key, null]);
+        }
+    }
+    return changed;
+}
+
 // 监听 config.json 外部变更以跨窗口同步。挂 watch 要等文件系统插件握手，
 // 放到首屏渲染之后再做，不占启动路径；失败（如权限缺失）也不应影响应用。
 export async function startConfigWatch() {
@@ -87,7 +121,20 @@ export async function startConfigWatch() {
             // appConfigDir()+config.json 解析到同一路径。原来还额外调一次 reload_store，
             // 等于每次配置变更在每个打开的窗口里都多读一遍、多解析一遍 config.json。
             await store.reload();
+            const previous = configSnapshot;
             await loadConfigSnapshot();
+
+            // 刷新快照只让**之后才挂载**的组件拿到新值，已经在屏幕上的 useConfig 还停在
+            // 旧 state 上 —— 这正是"设置页显示的和实际配置对不上"的来源。写配置的那一方
+            // 会自己发 `${key}_changed`，但绕过前端的写入没有任何通知：Rust 侧直接 set
+            // （托盘切剪贴板监听、后台剔除失效服务）、用户手改 config.json、备份恢复。
+            // 这里补上那条通路。
+            //
+            // 不会和正常写入重复：写入方在发事件时就更新了自己的快照，收到事件的窗口
+            // 也一样，所以 diff 到这里已经是空的，只有真正没人通知过的改动才会广播。
+            diffConfigEntries(previous, configSnapshot).forEach(([key, value]) => {
+                void emit(configEventKey(key), value);
+            });
         });
     } catch (e) {
         console.error('watch config.json failed:', e);

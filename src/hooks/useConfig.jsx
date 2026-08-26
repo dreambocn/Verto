@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { listen, emit } from '@tauri-apps/api/event';
 import { useGetState } from './useGetState';
-import { store, readConfigSync, updateConfigSnapshot } from '../utils/store';
+import { store, readConfigSync, updateConfigSnapshot, configEventKey } from '../utils/store';
 import { debounce } from '../utils';
 
 export const useConfig = (key, defaultValue, options = {}) => {
@@ -31,8 +31,7 @@ export const useConfig = (key, defaultValue, options = {}) => {
         debounce((v) => {
             store.set(key, v);
             store.save();
-            let eventKey = key.replaceAll('.', '_').replaceAll('@', ':');
-            emit(`${eventKey}_changed`, v);
+            emit(configEventKey(key), v);
         }),
         []
     );
@@ -68,8 +67,7 @@ export const useConfig = (key, defaultValue, options = {}) => {
         if (cached === null) {
             syncToState(null);
         }
-        const eventKey = key.replaceAll('.', '_').replaceAll('@', ':');
-        const unlisten = listen(`${eventKey}_changed`, (e) => {
+        const unlisten = listen(configEventKey(key), (e) => {
             syncToState(e.payload);
         });
         return () => {
