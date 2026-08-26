@@ -20,7 +20,7 @@ const appWindow = getCurrentWebviewWindow()
 export const pluginListAtom = atom(null);
 
 // 失焦关窗的机制收敛在 utils/close_on_blur.js，翻译窗共用同一份
-const { arm: armCloseOnBlur, disarm: unlistenBlur } = createCloseOnBlur({ delay: 50 });
+const closeOnBlurListener = createCloseOnBlur({ delay: 50 });
 
 export default function Recognize() {
     const [pluginList, setPluginList] = useAtom(pluginListAtom);
@@ -40,12 +40,15 @@ export default function Recognize() {
             loadServiceTypePlugins('recognize').then(setPluginList);
         }
     }, [needsPluginList]);
-    // 是否自动关闭窗口
+    // 是否自动关闭窗口。窗口是复用的，所以这里必须是双向的：只在配置为 false 时摘监听、
+    // 却不在改回 true 时挂回去的话，用户在设置里打开这个开关对当前这个窗口永远不生效。
+    // 置顶（图钉）同样在这里统一处理 —— 置顶期间不该失焦就关。
     useEffect(() => {
-        if (closeOnBlur !== null && !closeOnBlur) {
-            unlistenBlur();
+        if (closeOnBlur === null) {
+            return;
         }
-    }, [closeOnBlur]);
+        closeOnBlurListener.sync(closeOnBlur && !pined);
+    }, [closeOnBlur, pined]);
 
     return (
         (pluginList !== null || !needsPluginList) && (
@@ -66,15 +69,8 @@ export default function Recognize() {
                         disableAnimation
                         className='my-auto mx-[5px] bg-transparent'
                         onPress={() => {
-                            if (pined) {
-                                if (closeOnBlur) {
-                                    armCloseOnBlur();
-                                }
-                                appWindow.setAlwaysOnTop(false);
-                            } else {
-                                unlistenBlur();
-                                appWindow.setAlwaysOnTop(true);
-                            }
+                            appWindow.setAlwaysOnTop(!pined);
+                            // 失焦关窗跟着 pined 走，由上面那个 effect 统一挂/摘
                             setPined(!pined);
                         }}
                     >

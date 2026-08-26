@@ -23,7 +23,7 @@ let moveTimeout = null;
 let unlisten = null;
 
 // 失焦关窗的机制收敛在 utils/close_on_blur.js，识别窗共用同一份
-const { arm: armCloseOnBlur, disarm: unlistenBlur } = createCloseOnBlur({ delay: 100, log: true });
+const closeOnBlurListener = createCloseOnBlur({ delay: 100, log: true });
 
 export default function Translate() {
     const [closeOnBlur] = useConfig('translate_close_on_blur', true);
@@ -56,17 +56,19 @@ export default function Translate() {
         const items = reorder(translateServiceInstanceList, result.source.index, result.destination.index);
         setTranslateServiceInstanceList(items);
     };
-    // 是否自动关闭窗口
+    // 是否自动关闭窗口。窗口是复用的，所以这里必须是双向的：只在配置为 false 时摘监听、
+    // 却不在改回 true 时挂回去的话，用户在设置里打开这个开关对当前这个窗口永远不生效。
+    // 置顶（图钉、默认置顶）同样在这里统一处理 —— 置顶期间不该失焦就关。
     useEffect(() => {
-        if (closeOnBlur !== null && !closeOnBlur) {
-            unlistenBlur();
+        if (closeOnBlur === null) {
+            return;
         }
-    }, [closeOnBlur]);
+        closeOnBlurListener.sync(closeOnBlur && !pined);
+    }, [closeOnBlur, pined]);
     // 是否默认置顶
     useEffect(() => {
         if (alwaysOnTop !== null && alwaysOnTop) {
             appWindow.setAlwaysOnTop(true);
-            unlistenBlur();
             setPined(true);
         }
     }, [alwaysOnTop]);
@@ -184,15 +186,8 @@ export default function Translate() {
                         disableAnimation
                         className='my-auto bg-transparent'
                         onPress={() => {
-                            if (pined) {
-                                if (closeOnBlur) {
-                                    armCloseOnBlur();
-                                }
-                                appWindow.setAlwaysOnTop(false);
-                            } else {
-                                unlistenBlur();
-                                appWindow.setAlwaysOnTop(true);
-                            }
+                            appWindow.setAlwaysOnTop(!pined);
+                            // 失焦关窗跟着 pined 走，由上面那个 effect 统一挂/摘
                             setPined(!pined);
                         }}
                     >
