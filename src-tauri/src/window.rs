@@ -133,6 +133,20 @@ fn mark_window_active(label: &str) {
 fn hide_and_schedule_reclaim(window: &WebviewWindow) {
     let label = window.label().to_string();
     let _ = window.hide();
+    // 通知前端这个窗口谢幕了。窗口是复用的，WebView 连同 React state 一起留着，
+    // 所以「图钉」这种本该只对当次弹窗生效的状态不会自己复位 —— 钉过一次之后，
+    // 之后每个弹窗都还是钉住的，永久保留模式下永远回不来。前端收到后把图钉
+    // 复位到配置默认值（见 Translate / Recognize 的 window_hidden 监听）。
+    //
+    // 必须 emit_to 而不是 emit：Manager::emit 是广播，翻译窗和识别窗都挂着同名监听，
+    // 广播会让另一个窗口也跟着复位。
+    let _ = window.emit_to(
+        tauri::EventTarget::WebviewWindow {
+            label: label.clone(),
+        },
+        "window_hidden",
+        (),
+    );
 
     let already_pending = {
         let mut map = HIDDEN_SINCE.lock().unwrap();

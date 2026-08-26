@@ -40,15 +40,23 @@ export default function Recognize() {
             loadServiceTypePlugins('recognize').then(setPluginList);
         }
     }, [needsPluginList]);
-    // 是否自动关闭窗口。窗口是复用的，所以这里必须是双向的：只在配置为 false 时摘监听、
-    // 却不在改回 true 时挂回去的话，用户在设置里打开这个开关对当前这个窗口永远不生效。
-    // 置顶（图钉）同样在这里统一处理 —— 置顶期间不该失焦就关。
+    // 失焦关窗和置顶的唯一决策点，与翻译窗同一套（那边有完整说明）。识别窗没有
+    // 「默认置顶」配置，所以窗口谢幕时图钉一律复位到未钉住。
     useEffect(() => {
         if (closeOnBlur === null) {
             return;
         }
+        void appWindow.setAlwaysOnTop(pined || closeOnBlur);
         closeOnBlurListener.sync(closeOnBlur && !pined);
     }, [closeOnBlur, pined]);
+    useEffect(() => {
+        const unlisten = appWindow.listen('window_hidden', () => {
+            setPined(false);
+        });
+        return () => {
+            unlisten.then((f) => f());
+        };
+    }, []);
 
     return (
         (pluginList !== null || !needsPluginList) && (
@@ -68,11 +76,8 @@ export default function Recognize() {
                         variant='flat'
                         disableAnimation
                         className='my-auto mx-[5px] bg-transparent'
-                        onPress={() => {
-                            appWindow.setAlwaysOnTop(!pined);
-                            // 失焦关窗跟着 pined 走，由上面那个 effect 统一挂/摘
-                            setPined(!pined);
-                        }}
+                        // 只翻意图，置顶和失焦关窗都由上面那个 effect 统一写
+                        onPress={() => setPined(!pined)}
                     >
                         <BsPinFill className={`text-[20px] ${pined ? 'text-primary' : 'text-default-400'}`} />
                     </Button>
