@@ -410,6 +410,94 @@ Wayland primary-selection，一条路走不通就返回空串，调用方只收�
 
 ---
 
+## 12. 配置生效链路：备份恢复、外部改写、失焦关窗开关
+
+三条都是**纯配置链路**的问题，代码里没有任何 `#[cfg]` / `osType` 分支，三端同一份实现；
+用户报的现象也是「Windows / macOS / Linux 都有」。
+
+### 12.1 备份恢复后必须重启才生效（🟡 三端均未实测）
+
+原因：`restore_from_webdav` / `local` / `aliyun` 的 `"get"` 只把 zip 解到磁盘就返回。
+
+- Rust 侧 `StoreWrapper` 持有的内存 store 没有 reload —— 之后**任何**一次
+  `store.save()`（拖一下翻译窗就会回写窗口几何）都会把恢复前的旧内存整份写回
+  config.json，恢复结果被静默回滚。
+- 托盘菜单、全局热键、代理、剪贴板监听都是启动时按配置一次性建好的，Rust 侧没有重建
+  通路（`tray::update_tray` 只有前端改语言/自动复制时才会被调）。所以「关掉窗口重开只有
+  窗口样式变了、托盘还是旧的」。
+
+现在三条恢复路径统一走 `config::reload_store_and_restart()` —— 与老用户迁移
+（`migrate_legacy`）**完全相同**的既有实现：先 reload 内存 store，再 `app.restart()`。
+前端提示改成在 invoke **之前**弹（`config.backup.restoring`），因为重启之后那次
+invoke 的 Promise 永远不会 resolve。
+
+测法（三端相同，三条入口各测一次）：
+
+1. 在 A 机备份到 WebDav，改几项一眼能看出来的配置（**应用语言**最直观，托盘菜单会跟着变）。
+2. 在 B 机「恢复备份」→ 选中那份 zip。
+   期望：先弹「正在恢复备份，完成后将自动重启…」，随后应用自行重启；重启后**托盘菜单
+   语言**、热键、窗口样式全部是备份里的值，不需要人工重启。
+3. 「从文件导入」和「阿里云盘恢复」重复一次第 2 步。
+4. 反例回归：恢复一个损坏的 zip。期望弹错误 toast 且**不重启**。
+
+### 12.2 外部改写 config.json 不同步到已打开的窗口（✅ macOS 已实测）
+
+`startConfigWatch` 原来只 `store.reload()` + 刷快照。刷快照只让**之后才挂载**的组件拿到
+新值，已经在屏幕上的 `useConfig` 还停在旧 state 上 —— 表现为设置页显示的和实际配置对不上。
+
+绕过前端的写入都没有通知：Rust 侧直接 `set`（托盘切剪贴板监听、后台剔除失效服务）、
+用户手改 config.json、备份恢复。现在 watch 回调会 diff 新旧快照，只对**真正变了的项**
+广播 `${key}_changed`。只挑变化项是必须的：config.json 每次保存都是整份重写，全量广播
+会把服务配置弹窗里用户没提交的编辑（`useConfig` 的 `sync:false` 模式）冲掉。
+
+### 12.3 识别窗「失去焦点时关闭窗口」开关失效（✅ macOS 已实测，含 A/B 对照）
+
+两个根因：
+
+1. **单向 disarm**。`Translate/index.jsx` 和 `Recognize/index.jsx` 的 effect 只有
+   `if (!closeOnBlur) unlistenBlur()`，没有反向挂回去的分支。而窗口是复用的
+   （`REUSABLE_WINDOWS`）：识别窗默认 `recognize_close_on_blur = false`，建窗那一刻就被
+   摘掉监听，之后在设置里打开只会改 React state，**没有任何一处会把监听挂回去**。
+   「关窗行为 = 永久保留」时窗口永不销毁，于是这个开关**永久失效** —— 正是用户报的现象。
+2. **监听没有窗口作用域**。tauri 把 `tauri://blur` 用 `emit_to_window` 发出
+   （`manager/window.rs:179`，filter 只匹配 `EventTarget::Window{label}`），但
+   `event/listener.rs:310` 的 `match_any_or_filter` 是 `target == Any || filter(target)`，
+   而 `@tauri-apps/api` 的全局 `listen()` 注册的正是 `target: Any` —— 结果是**任意一个
+   窗口失焦，所有窗口的回调都会被触发**，`tauri://focus` 同理。两个 Verto 窗口同时可见
+   时，点另一个窗口会把这个窗口待执行的关闭 cancel 掉，失焦关窗时灵时不灵。
+
+现在机制收敛成 `createCloseOnBlur(...).sync(enabled)`：一律走 `appWindow.listen`
+（窗口作用域），挂/摘幂等，组件只保留一个 `useEffect(..., [closeOnBlur, pined])`
+调 `sync(closeOnBlur && !pined)`；图钉按钮和「默认置顶」不再各自 arm/disarm。
+
+**macOS A/B 对照实测（2026-08-26，dev 构建）**，同一条判别序列：
+
+```
+a) 建窗前把 recognize_close_on_blur 置 false
+b) curl /ocr_recognize?screenshot=false   → 建出识别窗（此时 disarmed）
+c) 窗口活着时把配置改回 true（外部直接改 config.json）
+d) curl /config                            → 配置窗抢焦点，制造 blur
+e) curl /ocr_recognize?screenshot=false   → 看日志有没有 "Restoring hidden window"
+```
+
+| | 第 e 步日志 | 结论 |
+|---|---|---|
+| 旧代码 | 只有 `Window existence: recognize` | 窗口还开着 → 开关失效（**bug 复现**）|
+| 新代码 | `Window existence` + `Restoring hidden window: recognize` | 窗口已被关掉 → 开关生效 |
+
+这条序列同时验证了 12.2：若外部改写没广播到活着的窗口，第 c 步的 true 根本到不了前端。
+
+### 本条的验证边界
+
+- macOS：12.2 / 12.3 按上表实测通过（dev 构建，A/B 对照）。**12.1 的三条恢复入口都需要
+  真实网盘或文件对话框，未实测** —— 只做到「Rust 编译通过 + 与既有 `migrate_legacy`
+  共用同一份 `reload_store_and_restart` 实现」，属 ⚠️推断，不是已验证。
+- Windows / Linux：全部未实测。三条改动都没有平台分支，但 12.1 牵动**重启**、12.3 牵动
+  **窗口事件**，建议各跑一次上面的测法。
+- 12.3 的第 2 个根因（跨窗口事件串扰）只在**两个 Verto 窗口同时可见**时才显形，
+  单窗口场景看不出差别；三端各自的窗口管理器对 focus/blur 的投递时机不同，
+  Linux（尤其 Wayland）值得单独确认一次。
+
 # 第二部分：待定性的存疑结论
 
 这些是审计里标 ⚠️ 的发现：本机无法证实，**测完才知道要不要修**。每条给出判定方法和
