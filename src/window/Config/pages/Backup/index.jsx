@@ -129,11 +129,23 @@ export default function Backup() {
 
     // 本地导入和云端恢复一样，后端恢复完直接重启（见 config::reload_store_and_restart），
     // Promise 不会 resolve —— 提示先弹，只留失败分支。
+    //
+    // 但比云端多一步选文件：提示必须等文件选定之后再弹，否则用户先看到"正在恢复"、
+    // 然后才被要求选文件，取消对话框还会得到"正在恢复"加一条 Invalid File，
+    // 而实际什么都没恢复。
     const onImportFile = () => {
-        toast.success(t('config.backup.restoring'), { style: toastStyle, duration: 10000 });
-        local.get().catch((e) => {
-            toast.error(e.toString(), { style: toastStyle });
-        });
+        local
+            .pickFile()
+            .then((path) => {
+                toast.success(t('config.backup.restoring'), {
+                    style: toastStyle,
+                    duration: 10000,
+                });
+                return local.get(path);
+            })
+            .catch((e) => {
+                toast.error(e.toString(), { style: toastStyle });
+            });
     };
 
     const pollingStatus = async (sid) => {
