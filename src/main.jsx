@@ -31,8 +31,12 @@ const windowLabel = getCurrentWebviewWindow().label;
 WINDOW_LOADERS[windowLabel]?.()?.catch((e) => console.error('prefetch window chunk failed:', e));
 // 只有翻译窗口用得上，而划词并行建窗时这个调用会一直等到取词落定（见 cmd::get_text），
 // 别让其它窗口白占一个阻塞线程池的槽位。
-// 预热建出来的窗口要跳过：拉取的回调就是窗口的显示入口（见 SourceArea），预热窗口背后
-// 没有用户请求，不跳过的话启动一两秒后会凭空弹出一个空翻译窗。
+//
+// 预热建出来的窗口必须跳过这次预取，SourceArea 才能拉到正确的值：预热发生在启动那一刻，
+// 此时没有在途取词、StringWrapper 是空串，预取会立刻定格在这个空值上。而预热窗口的前端
+// 还要加载一两秒，这期间落下的热键要靠 SourceArea 那次拉取取回（它的 new_text 早于
+// listener 注册，事件已被丢弃）—— 预取过的话拉到的是定格的空串，热键就白按了。
+// 预热窗口拉到空文本时不显示窗口，判断在 SourceArea。
 if (windowLabel === 'translate' && !isPrecreatedWindow()) {
     prefetchInitialText();
 }

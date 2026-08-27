@@ -188,6 +188,12 @@ export default function SourceArea(props) {
         handleNewTextRef.current = handleNewText;
     });
 
+    // 下面这次 new_text 订阅和再往下那次初始文本拉取，是同一份数据的两条通路，谁先到
+    // 都算送达。listen() 是异步注册的，而拉取要等在途取词落定（见 cmd::get_text 的
+    // wait_for_selection_settled）—— 取词比前端加载慢时，事件会在拉取返回之前先到，
+    // 两条都跑一遍的话，增量翻译会把同一段文本拼两次。
+    const newTextDeliveredRef = useRef(false);
+
     useEffect(() => {
         if (hideWindow !== null) {
             if (unlisten) {
@@ -197,6 +203,7 @@ export default function SourceArea(props) {
             }
             unlisten = listen('new_text', (event) => {
                 appWindow.setFocus();
+                newTextDeliveredRef.current = true;
                 handleNewTextRef.current(event.payload);
             });
         }
@@ -228,21 +235,37 @@ export default function SourceArea(props) {
             hideWindow !== null
         ) {
             initialTextTakenRef.current = true;
-            // 预热建出来的窗口背后没有用户请求，而 handleNewText 就是窗口的显示入口 ——
-            // 整段跳过，等真正的 new_text 事件（listener 在上面那个 effect 里已挂好）。
-            if (isPrecreatedWindow()) {
-                return;
-            }
+            // 预热建出来的窗口背后没有用户请求，handleNewText 又是窗口的显示入口，
+            // 所以拉到空文本时不能走它，否则启动一两秒后会凭空弹出一个空翻译窗。
+            //
+            // 但**不能整段跳过这次拉取**：预热窗口的前端要加载一两秒，这期间落下的热键，
+            // 它那次 emit("new_text") 早于 listener 注册完成，事件被丢弃，文本只剩在
+            // Rust 侧的 StringWrapper 里 —— 这次拉取是唯一的取回通路。跳过的话用户按了
+            // 热键什么都不会出现，3 秒后还会被兜底 show 出一个空窗（见 window.rs 的
+            // PRECREATED）。
+            //
+            // 拉到空文本就等于"确实没人请求过"：StringWrapper 启动时是空串，预热只发生在
+            // 启动那一次（见 main.rs 的 setup），不存在上一次翻译残留的旧文本。
+            const precreated = isPrecreatedWindow();
             takeInitialText().then(
                 (v) => {
+                    if (newTextDeliveredRef.current) {
+                        return;
+                    }
+                    if (precreated && v.trim() === '') {
+                        return;
+                    }
                     handleNewText(v);
                 },
                 (e) => {
                     // 窗口的显示挂在 handleNewText 上，取词失败也得走一遍，
                     // 否则用户按了热键什么都不会出现（Rust 侧还有 3 秒兜底 show，
-                    // 但那是异常提示路径，不该当正常流程用）。
+                    // 但那是异常提示路径，不该当正常流程用）。预热窗口没有"用户按了
+                    // 热键"这个前提，继续隐藏着等 new_text。
                     console.error('take initial text failed:', e);
-                    handleNewText('');
+                    if (!precreated && !newTextDeliveredRef.current) {
+                        handleNewText('');
+                    }
                 }
             );
         }
