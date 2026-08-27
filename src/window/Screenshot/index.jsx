@@ -32,6 +32,15 @@ export default function Screenshot() {
         // 全都算进用户能看见的延迟里。改成与截图并行算好。
         const filePathReady = appCacheDir().then((dir) => join(dir, 'pot_screenshot.png'));
         currentMonitor()
+            // 抓图之前必须确保遮罩不在屏幕上。遮罩还显示着的时候又按一次 OCR 热键也会
+            // 走到这里（Rust 侧 screenshot_window 对 Visible 状态同样重新取图），此时整屏
+            // 铺的就是上一张截图，直接抓就把旧画面抓进新图里 —— 用户在过期像素上框选，
+            // 全程没有任何报错。上面那句 setImgurl('') 只是排一次重渲染，挡不住这个竞态。
+            //
+            // 隐藏之后由 <img> 的 onLoad 重新 show，和窗口本来就隐藏时走的是同一条路径，
+            // 不会额外丢掉 Rust 刚设好的全屏。currentMonitor() 放在隐藏之前问：它返回的是
+            // 本窗口所在那块屏，窗口从屏幕上摘掉之后这个归属未必还查得准。
+            .then((monitor) => appWindow.hide().then(() => monitor))
             .then((monitor) => screenshot(monitor.position.x, monitor.position.y))
             .then(() => filePathReady)
             // 文件路径不变时 asset 协议 URL 相同，复用窗口里 img 的 src 不变就不会重载、
@@ -105,6 +114,12 @@ export default function Screenshot() {
                     }
                 }}
                 onMouseUp={async (e) => {
+                    // 没有配对的 mousedown 就什么都不做。遮罩是复用的，mouseDownX/Y 还留着
+                    // 上一次框选的值（startCapture 只重置了 isDown / isMoved / imgurl），
+                    // 拿它去裁会裁出一块上次的区域，而且照样往下走完发 success、关窗口。
+                    if (!isDown) {
+                        return;
+                    }
                     appWindow.hide();
                     setIsDown(false);
                     setIsMoved(false);
