@@ -81,8 +81,18 @@ export async function setConfigs(entries) {
 
 // useConfig 监听的事件名。转义规则只能有一份 —— 两处各写一份、其中一处漏改的话，
 // 带 . 或 @ 的 key（服务实例配置就是 `deepl@1` 这种）跨窗口同步会静默失效。
+//
+// Tauri 的事件名只接受 alnum / - / : / _（见 tauri 的 is_event_name_valid），其余字符
+// 会让 emit 直接以 IllegalEventName 拒绝。. 和 @ 单独列出来只是为了保持已有的映射
+// （@ 走 : 而不是 _，免得 `deepl@1` 和 `deepl.1` 撞成同一个事件名）；剩下的一律换成 _，
+// 因为 config.json 里真有别的字符 —— 插件配置的 key 就是 `[plugin].com.pot-app.paddle`，
+// 而 startConfigWatch 会把每个变化的 key 都发一遍。
 export function configEventKey(key) {
-    return `${key.replaceAll('.', '_').replaceAll('@', ':')}_changed`;
+    const escaped = key
+        .replaceAll('.', '_')
+        .replaceAll('@', ':')
+        .replace(/[^a-zA-Z0-9\-/:_]/g, '_');
+    return `${escaped}_changed`;
 }
 
 // 对比两份快照，挑出真正变了的项；被删掉的键产出 null。
@@ -133,7 +143,11 @@ export async function startConfigWatch() {
             // 不会和正常写入重复：写入方在发事件时就更新了自己的快照，收到事件的窗口
             // 也一样，所以 diff 到这里已经是空的，只有真正没人通知过的改动才会广播。
             diffConfigEntries(previous, configSnapshot).forEach(([key, value]) => {
-                void emit(configEventKey(key), value);
+                // 这里的 key 来自文件，不是代码里写死的常量 —— 转义之后仍可能撞上
+                // Tauri 的事件名限制，别让它变成一条无人处理的 rejection。
+                emit(configEventKey(key), value).catch((e) => {
+                    console.error(`emit config change failed: ${key}`, e);
+                });
             });
         });
     } catch (e) {

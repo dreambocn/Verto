@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@tauri-apps/plugin-store', () => ({ LazyStore: class {} }));
 vi.mock('@tauri-apps/api/path', () => ({ appConfigDir: vi.fn(), join: vi.fn() }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ watch: vi.fn() }));
-vi.mock('@tauri-apps/api/event', () => ({ emit: vi.fn() }));
+vi.mock('@tauri-apps/api/event', () => ({ emit: vi.fn(() => Promise.resolve()) }));
 
 const { diffConfigEntries, configEventKey } = await import('./store');
 
@@ -16,6 +16,23 @@ describe('configEventKey', () => {
         expect(configEventKey('translate_close_on_blur')).toBe('translate_close_on_blur_changed');
         expect(configEventKey('deepl@1')).toBe('deepl:1_changed');
         expect(configEventKey('a.b.c')).toBe('a_b_c_changed');
+    });
+
+    // Tauri 的事件名只接受 alnum / - / : / _，其余字符会让 emit 以 IllegalEventName
+    // 拒绝。config.json 里真实存在这种 key（插件配置就是 `[plugin].com.pot-app.paddle`），
+    // 而 startConfigWatch 会把每个变化的 key 都发一遍。
+    it('把 Tauri 事件名不接受的字符也换成 _', () => {
+        expect(configEventKey('[plugin].com.pot-app.paddle')).toBe(
+            '_plugin__com_pot-app_paddle_changed'
+        );
+        expect(configEventKey('a b#c')).toBe('a_b_c_changed');
+    });
+
+    it('产出的事件名只含 Tauri 允许的字符', () => {
+        const keys = ['[plugin].com.pot-app.paddle', 'deepl@1', 'a.b.c', 'a b#c', "x'y\"z"];
+        for (const key of keys) {
+            expect(configEventKey(key)).toMatch(/^[a-zA-Z0-9\-/:_]+$/);
+        }
     });
 });
 
