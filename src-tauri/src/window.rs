@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -1360,7 +1359,7 @@ fn capture_screen_then(on_captured: fn()) {
             // 先删除旧截图：screencapture 在用户按 ESC 取消或直接点击不拖拽时，
             // 退出码仍是 0 但不会写文件。若不删除旧文件，无法区分"本次截了图"与
             // "用户取消后残留的上次截图"，会导致重复识别上次的截图。
-            let _ = fs::remove_file(&app_cache_dir_path);
+            let _ = std::fs::remove_file(&app_cache_dir_path);
             let _ = std::process::Command::new("/usr/sbin/screencapture")
                 .arg("-i")
                 .arg("-r")
@@ -1381,7 +1380,7 @@ fn capture_screen_then(on_captured: fn()) {
         let window_ = window.clone();
         // 复用后窗口可能残留上次未触发的监听，先摘掉再挂新的，避免 success 命中旧回调
         if let Some(prev) = SCREENSHOT_SUCCESS_LISTENER.lock().unwrap().take() {
-            let _ = window.unlisten(prev);
+            window.unlisten(prev);
         }
         // 回调里不回写静态：并发触发时会把后一次注册的 id 抹成 None，导致下次
         // take() 摘不到监听而两个回调同时活着。摘旧监听由上面的 take() 负责，

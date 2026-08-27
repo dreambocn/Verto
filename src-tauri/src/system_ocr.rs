@@ -7,7 +7,7 @@ pub fn system_ocr(app_handle: tauri::AppHandle, lang: &str) -> Result<String, St
 }
 
 #[cfg(target_os = "windows")]
-fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
+fn system_ocr_inner(_app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
     use windows::core::HSTRING;
     use windows::Globalization::Language;
     use windows::Graphics::Imaging::BitmapDecoder;
@@ -126,7 +126,7 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
 }
 
 #[cfg(target_os = "linux")]
-fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
+fn system_ocr_inner(_app_handle: tauri::AppHandle, lang: &str) -> Result<String, String> {
     let app_cache_dir_path = crate::paths::screenshot_cut_path();
     let mut args = ["", ""];
     if lang != "auto" {
