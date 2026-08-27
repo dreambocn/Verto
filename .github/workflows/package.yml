@@ -51,12 +51,13 @@ jobs:
             # 这道门禁固定工具链版本，不跟 stable 走：clippy 每个版本都可能新增 lint，
             # 而下面加了 -D warnings —— 跟 stable 的话，一次上游发版就能让 master 的
             # 构建凭空挂掉，而且挂在跟本次改动无关的地方。想升就把版本号一起改，
-            # 顺手把新 lint 清干净。
+            # 顺手把新 lint 清干净。钉的这个版本是 2026-08-27 当天的 stable，
+            # 不是刻意落后一档。
             # 四个 build job 不受影响，仍然跟 stable（macOS / Windows 两个走
             # dtolnay/rust-toolchain@stable，Linux 走 rust:bookworm 镜像 + matrix.toolchain
             # 里的 stable-*）—— 发布产物该用当前编译器编，只有 lint 结论需要可复现。
             - name: Setup Rust toolchain
-              uses: dtolnay/rust-toolchain@1.97.1
+              uses: dtolnay/rust-toolchain@1.98.0
               with:
                   components: clippy, rustfmt
 
