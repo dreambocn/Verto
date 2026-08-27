@@ -30,7 +30,7 @@ bundle identifier 与配置目录变更、Tauri v1 → v2 全量迁移，老用�
   **老用户的配置不会被自动继承** —— 为此提供了一键迁移，见下方「新增」。
 - **升级到 Tauri v2**。前端 95 个文件迁到 v2 包，Rust 后端整体重写依赖，权限从 allowlist 改为 capabilities 模型。
 - **Linux 构建依赖变更**：`libwebkit2gtk-4.0-dev` → `libwebkit2gtk-4.1-dev`（Tauri v2 要求）。自行编译的用户需要更新构建环境。
-- **Linux 发布架构收敛到 x86_64 与 aarch64**。上游 3.0.7 提供 amd64 / arm64 / armhf / i386 四种 deb 与 rpm，本版本起只发布 **x86_64** 与 **aarch64** 的 deb / rpm（AppImage 仍只有 x86_64）。原因是上面那条依赖变更的连锁反应：`libwebkit2gtk-4.1-dev` 在 Debian bookworm 中是 `Multi-Arch: none`，apt 不允许安装外来架构版本，原先基于 `dpkg --add-architecture` 的交叉编译方案已不可行。aarch64 改在原生 arm64 runner 上构建；i686 与 armv7 没有对应的原生 runner，**不再提供预编译包**，这两个架构的用户需自行编译。
+- **Linux 发布架构收敛到 x86_64 与 aarch64**。上游 3.0.7 提供 amd64 / arm64 / armhf / i386 四种 deb 与 rpm，本版本起只发布 **x86_64** 与 **aarch64** 的 deb / rpm / AppImage。原因是上面那条依赖变更的连锁反应：`libwebkit2gtk-4.1-dev` 在 Debian bookworm 中是 `Multi-Arch: none`，apt 不允许安装外来架构版本，原先基于 `dpkg --add-architecture` 的交叉编译方案已不可行。aarch64 改在原生 arm64 runner 上构建；i686 与 armv7 没有对应的原生 runner，**不再提供预编译包**，这两个架构的用户需自行编译。
 - **自动更新源改为 `dreambocn/Verto`**，签名公钥同步更换。从 pot-app 安装的旧版本**收不到** Verto 的更新推送，需要手动安装一次。
 - **vite 构建目标 safari11 → safari14**（HeroUI 依赖使用 BigInt 字面量）。
 
