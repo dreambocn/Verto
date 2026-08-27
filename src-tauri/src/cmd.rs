@@ -111,8 +111,8 @@ fn copy_img_inner(width: usize, height: usize) -> Result<(), Error> {
         height,
         bytes: Cow::from(data.as_bytes()),
     };
-    let result = Clipboard::new()?.set_image(img)?;
-    Ok(result)
+    Clipboard::new()?.set_image(img)?;
+    Ok(())
 }
 
 #[tauri::command]

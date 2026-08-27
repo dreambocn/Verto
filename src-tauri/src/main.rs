@@ -149,13 +149,12 @@ fn main() {
             window::precreate_screenshot_window();
             // 预热翻译窗口，省掉首次划词的 WebView 冷启动（仅「关窗行为 = 永久保留」时）
             window::precreate_translate_window();
-            match get("proxy_enable") {
-                Some(v) => {
-                    if v.as_bool().unwrap() && get("proxy_host").map_or(false, |host| !host.as_str().unwrap().is_empty()) {
-                        let _ = set_proxy();
-                    }
+            if let Some(v) = get("proxy_enable") {
+                if v.as_bool().unwrap()
+                    && get("proxy_host").is_some_and(|host| !host.as_str().unwrap().is_empty())
+                {
+                    let _ = set_proxy();
                 }
-                None => {}
             }
             // Check Update
             check_update(app.handle().clone());

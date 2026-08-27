@@ -79,7 +79,7 @@ fn lang_detect_inner(text: &str) -> Result<&'static str, ()> {
             Language::Ukrainian => Ok("uk"),
         }
     } else {
-        return Ok("en");
+        Ok("en")
     }
 }
 

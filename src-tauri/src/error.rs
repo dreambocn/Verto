@@ -6,6 +6,9 @@ pub enum Error {
     // 必须带 Send + Sync：`#[tauri::command(async)]` 会把命令包进 async block 交给
     // 线程池，返回值得能跨线程送。裸的 `Box<dyn Error>` 不满足，整个 Error 就不是 Send，
     // 任何返回它的命令都没法改成异步执行。
+    // clippy 的 enum_variant_names 嫌它和 enum 同名。这是兜底的装箱错误，
+    // 改名要连带改 23 处调用点，为一条纯命名 lint 不值当，就地放行。
+    #[allow(clippy::enum_variant_names)]
     #[error(transparent)]
     Error(#[from] Box<dyn std::error::Error + Send + Sync>),
     #[error(transparent)]

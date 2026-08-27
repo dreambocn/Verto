@@ -192,16 +192,12 @@ pub async fn webdav(
         }
 
         "delete" => match client.delete(&format!("/{}", name.unwrap())).await {
-            Ok(()) => return Ok("".to_string()),
-            Err(e) => {
-                return Err(Error::Error(format!("WebDav Delete Error: {}", e).into()));
-            }
+            Ok(()) => Ok("".to_string()),
+            Err(e) => Err(Error::Error(format!("WebDav Delete Error: {}", e).into())),
         },
-        _ => {
-            return Err(Error::Error(
-                format!("WebDav Operate Error: {}", operate).into(),
-            ));
-        }
+        _ => Err(Error::Error(
+            format!("WebDav Operate Error: {}", operate).into(),
+        )),
     }
 }
 
@@ -224,11 +220,9 @@ pub async fn local(operate: &str, path: String) -> Result<String, Error> {
             crate::config::reload_store_and_restart()?;
             Ok("".to_string())
         }
-        _ => {
-            return Err(Error::Error(
-                format!("Local Operate Error: {}", operate).into(),
-            ));
-        }
+        _ => Err(Error::Error(
+            format!("Local Operate Error: {}", operate).into(),
+        )),
     }
 }
 
@@ -391,7 +385,7 @@ async fn prune_auto_backups(client: &reqwest_dav::Client, keep: usize) -> Result
         return Ok(0);
     }
     // 新的排前面，keep 之后的都是待删的
-    backups.sort_by(|a, b| b.0.cmp(&a.0));
+    backups.sort_by_key(|b| std::cmp::Reverse(b.0));
 
     let mut removed = 0;
     for (_, name) in backups.into_iter().skip(keep) {
@@ -522,11 +516,9 @@ pub async fn aliyun(operate: &str, path: String, url: String) -> Result<String, 
             crate::config::reload_store_and_restart()?;
             Ok("".to_string())
         }
-        _ => {
-            return Err(Error::Error(
-                format!("Local Operate Error: {}", operate).into(),
-            ));
-        }
+        _ => Err(Error::Error(
+            format!("Local Operate Error: {}", operate).into(),
+        )),
     }
 }
 
