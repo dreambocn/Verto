@@ -8,7 +8,7 @@ import MigrationModal from './pages/Backup/MigrationModal';
 import { detectLegacy } from '../../utils/tauri-commands';
 import WindowControl from '../../components/WindowControl';
 import SideBar from './components/SideBar';
-import { hasWindowBlur, osType } from '../../utils/env';
+import { osType } from '../../utils/env';
 import { useConfig } from '../../hooks';
 import { readConfigSync } from '../../utils/store';
 import routes from './routes';
@@ -26,10 +26,8 @@ export default function ConfigWindow() {
 
 function Config() {
     const [transparent] = useConfig('transparent', true);
-    // 有系统毛玻璃的平台要透到能看见模糊层为止：深色主题下 #202020 盖到 75% 就几乎全灰，
-    // 实测 40% 才既透得出背景色又不压文字。Linux 拿不到系统模糊，透多了就是桌面直接映在
-    // 文字后面，维持原来的 90%
-    const sidebarTransparency = hasWindowBlur() ? 'bg-background/40' : 'bg-background/90';
+    // 透明效果统一按 95% 不透明度：只透出一点系统毛玻璃/桌面，几乎不压文字
+    const sidebarTransparency = 'bg-background/95';
     const [migrationOpen, setMigrationOpen] = useState(false);
     const [migrationDetection, setMigrationDetection] = useState(null);
     const { t } = useTranslation();

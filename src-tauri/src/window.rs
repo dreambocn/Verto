@@ -376,13 +376,16 @@ fn com_initialized() {
 /// 任何一步失败都只记日志：退化成改造前的行为（窗口留在原桌面），不是崩。
 #[cfg(windows)]
 fn move_to_current_desktop(window: &WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
     use windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
     let label = window.label();
+    // window.hwnd() 来自 tao（windows 0.61），与本工程 windows 0.58 的类型不同，
+    // 重新包一层本工程的 HWND 才能传给 IVirtualDesktopManager
     let hwnd = match window.hwnd() {
-        Ok(hwnd) => hwnd,
+        Ok(hwnd) => HWND(hwnd.0),
         Err(e) => {
             warn!("Failed to get hwnd of {}: {}", label, e);
             return;
