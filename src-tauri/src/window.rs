@@ -119,7 +119,10 @@ fn keep_alive_timeout() -> Duration {
     let secs = get("window_keep_alive_timeout")
         .and_then(|v| v.as_i64())
         .unwrap_or(DEFAULT_KEEP_ALIVE_TIMEOUT as i64)
-        .clamp(*KEEP_ALIVE_TIMEOUT_RANGE.start(), *KEEP_ALIVE_TIMEOUT_RANGE.end());
+        .clamp(
+            *KEEP_ALIVE_TIMEOUT_RANGE.start(),
+            *KEEP_ALIVE_TIMEOUT_RANGE.end(),
+        );
     Duration::from_secs(secs as u64)
 }
 
@@ -408,7 +411,10 @@ fn move_to_current_desktop(window: &WebviewWindow) {
         // 前台窗口是自己（窗口还停在别的桌面上却握着焦点），或者当前桌面上什么都没有，
         // 反查出来的桌面就不可信，宁可不搬
         if foreground.is_invalid() || foreground == hwnd {
-            warn!("No usable foreground window to resolve current desktop for {}", label);
+            warn!(
+                "No usable foreground window to resolve current desktop for {}",
+                label
+            );
             return;
         }
         let desktop = match manager.GetWindowDesktopId(foreground) {
@@ -759,19 +765,16 @@ fn build_window(
                 }
             };
 
-            let mut builder = WebviewWindowBuilder::new(
-                app_handle,
-                label,
-                WebviewUrl::App("index.html".into()),
-            )
-            .position(position.0, position.1)
-            .title(title)
-            // 窗口建好后先不可见，由前端在内容渲染完成后自己显出来，避免 webview 白底
-            // 在内容加载前先闪一下。异常兜底见下方 schedule_show_fallback，前端崩溃时
-            // 也能让窗口出来。不聚焦的理由见 focus_if_visible。
-            .visible(false)
-            .focused(false)
-            .theme(app_window_theme());
+            let mut builder =
+                WebviewWindowBuilder::new(app_handle, label, WebviewUrl::App("index.html".into()))
+                    .position(position.0, position.1)
+                    .title(title)
+                    // 窗口建好后先不可见，由前端在内容渲染完成后自己显出来，避免 webview 白底
+                    // 在内容加载前先闪一下。异常兜底见下方 schedule_show_fallback，前端崩溃时
+                    // 也能让窗口出来。不聚焦的理由见 focus_if_visible。
+                    .visible(false)
+                    .focused(false)
+                    .theme(app_window_theme());
 
             if let Some((w, h)) = size {
                 builder = builder.inner_size(w, h);
@@ -1225,8 +1228,12 @@ pub fn recognize_window() {
     let size = (width as f64, height as f64);
 
     // 识别窗口居中显示。同样先算好几何再建窗，避免先落在屏幕角上再 center 的中间态。
-    let (window, state) =
-        build_window("recognize", "Recognize", Some(centered_geometry(size)), BuildIntent::OnDemand);
+    let (window, state) = build_window(
+        "recognize",
+        "Recognize",
+        Some(centered_geometry(size)),
+        BuildIntent::OnDemand,
+    );
     if state == WindowState::Restored {
         let _ = window.set_size(tauri::LogicalSize::new(size.0, size.1));
         let _ = window.center();
@@ -1260,7 +1267,10 @@ fn build_screenshot_window(intent: BuildIntent) -> (WebviewWindow, WindowState) 
         window.once("screenshot_ready", |_| {
             SCREENSHOT_READY.store(true, Ordering::SeqCst);
             if SCREENSHOT_PENDING.swap(false, Ordering::SeqCst) {
-                if let Some(w) = APP.get().and_then(|app| app.get_webview_window("screenshot")) {
+                if let Some(w) = APP
+                    .get()
+                    .and_then(|app| app.get_webview_window("screenshot"))
+                {
                     let _ = w.emit("new_screenshot", ());
                 }
             }

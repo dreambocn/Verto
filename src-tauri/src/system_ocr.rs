@@ -1,4 +1,3 @@
-
 /// 系统 OCR 入口。三个平台的实现在下面各自的 `system_ocr_inner`，
 /// 这层壳只负责「让出 tokio worker」—— 系统 OCR / tesseract 子进程都是秒级的活，
 /// 详见 src/blocking.rs。原来这层壳按平台写了三遍，内容一模一样。
@@ -85,10 +84,10 @@ fn system_ocr_inner(app_handle: tauri::AppHandle, lang: &str) -> Result<String, 
     use tauri::path::BaseDirectory;
     use tauri::Manager;
     let arch = std::env::consts::ARCH;
-    let bin_path = match app_handle
-        .path()
-        .resolve(format!("resources/ocr-{arch}-apple-darwin"), BaseDirectory::Resource)
-    {
+    let bin_path = match app_handle.path().resolve(
+        format!("resources/ocr-{arch}-apple-darwin"),
+        BaseDirectory::Resource,
+    ) {
         Ok(v) => v,
         Err(_) => return Err("Failed to resolve ocr binary".to_string()),
     };

@@ -120,12 +120,7 @@ pub async fn webdav_latest_zip(
         })
         .filter(|file| file.href.ends_with(".zip"))
         .max_by_key(|file| file.last_modified)
-        .and_then(|file| {
-            file.href
-                .rsplit('/')
-                .next()
-                .map(|name| name.to_string())
-        });
+        .and_then(|file| file.href.rsplit('/').next().map(|name| name.to_string()));
     Ok(latest)
 }
 
@@ -355,10 +350,7 @@ fn read_last_backed_up_fingerprint() -> Option<u64> {
 
 fn write_last_backed_up_fingerprint(fingerprint: u64) {
     if let Ok(dir) = app_config_dir() {
-        let _ = std::fs::write(
-            dir.join(AUTO_BACKUP_STATE_FILE),
-            fingerprint.to_string(),
-        );
+        let _ = std::fs::write(dir.join(AUTO_BACKUP_STATE_FILE), fingerprint.to_string());
     }
 }
 

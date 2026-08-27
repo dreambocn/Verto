@@ -18,13 +18,14 @@ where
     };
 
     if !hotkey.is_empty() {
-        match app_handle
-            .global_shortcut()
-            .on_shortcut(hotkey.as_str(), move |_app, _shortcut, event| {
+        match app_handle.global_shortcut().on_shortcut(
+            hotkey.as_str(),
+            move |_app, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {
                     handler();
                 }
-            }) {
+            },
+        ) {
             Ok(()) => {
                 info!("Registered global shortcut: {} for {}", hotkey, name);
             }

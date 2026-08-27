@@ -218,13 +218,8 @@ pub async fn migrate_legacy(sources: Vec<String>) -> Result<(), Error> {
                 ))
             }
         };
-        let latest = webdav_latest_zip(
-            &dav.url,
-            &dav.username,
-            &dav.password,
-            LEGACY_WEBDAV_FOLDER,
-        )
-        .await?;
+        let latest =
+            webdav_latest_zip(&dav.url, &dav.username, &dav.password, LEGACY_WEBDAV_FOLDER).await?;
         match latest {
             Some(name) => {
                 restore_from_webdav(

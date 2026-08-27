@@ -1,5 +1,5 @@
-use log::info;
 use image::ImageEncoder;
+use log::info;
 
 // 整屏抓图 + PNG 编码是几百毫秒量级的活，必须带 (async) 才能下 UI 线程，
 // 再用 in_place 把 tokio worker 让出去（原因见 cmd.rs 顶部与 blocking.rs 的说明）。

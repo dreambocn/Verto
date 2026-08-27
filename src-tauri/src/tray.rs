@@ -433,21 +433,37 @@ fn build_tray_menu(
     };
 
     let auto_copy = SubmenuBuilder::new(app, labels.auto_copy)
-        .item(&check("copy_source", labels.copy_source, copy_mode == "source"))
-        .item(&check("copy_target", labels.copy_target, copy_mode == "target"))
+        .item(&check(
+            "copy_source",
+            labels.copy_source,
+            copy_mode == "source",
+        ))
+        .item(&check(
+            "copy_target",
+            labels.copy_target,
+            copy_mode == "target",
+        ))
         .item(&check(
             "copy_source_target",
             labels.copy_source_target,
             copy_mode == "source_target",
         ))
         .separator()
-        .item(&check("copy_disable", labels.copy_disable, copy_mode == "disable"))
+        .item(&check(
+            "copy_disable",
+            labels.copy_disable,
+            copy_mode == "disable",
+        ))
         .build()
         .unwrap();
 
     MenuBuilder::new(app)
         .item(&item("input_translate", labels.input_translate))
-        .item(&check("clipboard_monitor", labels.clipboard_monitor, clipboard_monitor))
+        .item(&check(
+            "clipboard_monitor",
+            labels.clipboard_monitor,
+            clipboard_monitor,
+        ))
         .item(&auto_copy)
         .separator()
         .item(&item("ocr_recognize", labels.ocr_recognize))
