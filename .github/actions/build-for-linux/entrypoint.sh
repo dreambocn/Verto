@@ -39,9 +39,10 @@ rustup toolchain install --force-non-host "$INPUT_TOOLCHAIN"
 
 apt-get update
 # xcap 在 Linux 上依赖 pipewire 与 gbm（见 Cargo.lock 的 pipewire / gbm-sys），
-# 少了这两个 -dev 包会在 libspa-sys 的 build script 处失败
+# 少了这两个 -dev 包会在 libspa-sys 的 build script 处失败；libspa-sys 用
+# bindgen 生成绑定，还需要 libclang（rust:bookworm 镜像本身不带 clang）
 apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
     librsvg2-dev patchelf libxdo-dev libxcb1 libxrandr2 libdbus-1-3 \
-    libpipewire-0.3-dev libgbm-dev
+    libpipewire-0.3-dev libgbm-dev libclang-dev
 
 bash .github/actions/build.sh
